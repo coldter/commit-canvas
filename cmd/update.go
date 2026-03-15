@@ -6,21 +6,21 @@ import (
 	"os"
 	"path/filepath"
 
+	gitpkg "github.com/coldter/commit-canvas/internal/git"
 	"github.com/spf13/cobra"
-	gitpkg "github.com/user/github-activity/internal/git"
 )
 
 var updateCmd = &cobra.Command{
 	Use:   "update [message]",
-	Short: "Replace the message in an existing github-activity repo",
+	Short: "Replace the message in an existing commit-canvas repo",
 	Long: `Regenerate the commit history with a new message, replacing the old one.
 The existing repo at --output is deleted and rebuilt from scratch.
 
 Use --push --force --remote to also update the remote repository.
 
 Examples:
-  github-activity update "WORLD" --name "User" --email "u@example.com"
-  github-activity update "NEW" --push --force --remote git@github.com:user/repo.git`,
+  commit-canvas update "WORLD" --name "User" --email "u@example.com"
+  commit-canvas update "NEW" --push --force --remote git@github.com:user/repo.git`,
 	Args: cobra.ExactArgs(1),
 	RunE: runUpdate,
 }
@@ -39,7 +39,7 @@ func runUpdate(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	if !gitpkg.HasState(output) {
-		return fmt.Errorf("no github-activity repo found at %q; use 'generate' first", output)
+		return fmt.Errorf("no commit-canvas repo found at %q; use 'generate' first", output)
 	}
 
 	oldState, err := gitpkg.LoadState(output)

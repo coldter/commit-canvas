@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-const stateFileName = ".github-activity.json"
+const stateFileName = ".commit-canvas.json"
 
 // State tracks the generated repo's configuration.
 type State struct {

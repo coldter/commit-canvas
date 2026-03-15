@@ -47,8 +47,8 @@ func TestIntegration_GenerateCommand(t *testing.T) {
 	}
 
 	// Verify state file exists
-	if _, err := os.Stat(filepath.Join(outputDir, ".github-activity.json")); err != nil {
-		t.Fatal("expected .github-activity.json in output")
+	if _, err := os.Stat(filepath.Join(outputDir, ".commit-canvas.json")); err != nil {
+		t.Fatal("expected .commit-canvas.json in output")
 	}
 
 	// Verify commits exist
@@ -67,7 +67,7 @@ func TestIntegration_GenerateCommand(t *testing.T) {
 
 func buildBinary(t *testing.T) string {
 	t.Helper()
-	binary := filepath.Join(t.TempDir(), "github-activity")
+	binary := filepath.Join(t.TempDir(), "commit-canvas")
 	cmd := exec.Command("go", "build", "-o", binary, ".")
 	// go test runs from module root for top-level test files — no cmd.Dir needed
 	if out, err := cmd.CombinedOutput(); err != nil {

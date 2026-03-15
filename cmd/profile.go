@@ -4,10 +4,10 @@ package cmd
 import (
 	"fmt"
 
+	"github.com/coldter/commit-canvas/internal/github"
+	"github.com/coldter/commit-canvas/internal/grid"
+	"github.com/coldter/commit-canvas/internal/preview"
 	"github.com/spf13/cobra"
-	"github.com/user/github-activity/internal/github"
-	"github.com/user/github-activity/internal/grid"
-	"github.com/user/github-activity/internal/preview"
 )
 
 var profileCmd = &cobra.Command{

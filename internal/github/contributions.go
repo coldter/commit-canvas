@@ -29,7 +29,7 @@ func fetchURL(url string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("creating request: %w", err)
 	}
-	req.Header.Set("User-Agent", "github-activity/1.0")
+	req.Header.Set("User-Agent", "commit-canvas/1.0")
 
 	resp, err := httpClient.Do(req)
 	if err != nil {

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/user/github-activity/internal/font"
+	"github.com/coldter/commit-canvas/internal/font"
 )
 
 // Alignment controls where the message is placed in the grid.

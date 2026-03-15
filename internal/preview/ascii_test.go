@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/user/github-activity/internal/grid"
+	"github.com/coldter/commit-canvas/internal/grid"
 )
 
 func TestRenderASCII_EmptyGrid(t *testing.T) {

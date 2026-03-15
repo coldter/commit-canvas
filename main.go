@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/user/github-activity/cmd"
+	"github.com/coldter/commit-canvas/cmd"
 )
 
 func main() {

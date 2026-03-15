@@ -6,12 +6,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/user/github-activity/internal/grid"
+	"github.com/coldter/commit-canvas/internal/grid"
 )
 
 const (
-	colWidth   = 2  // each grid column is 2 characters wide
-	labelWidth = 4  // "Mon " day label width
+	colWidth   = 2 // each grid column is 2 characters wide
+	labelWidth = 4 // "Mon " day label width
 )
 
 // Intensity characters: level 0 uses a dot to maintain grid shape.

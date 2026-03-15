@@ -1,4 +1,4 @@
-module github.com/user/github-activity
+module github.com/coldter/commit-canvas
 
 go 1.24.4
 

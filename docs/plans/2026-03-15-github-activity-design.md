@@ -24,16 +24,16 @@ A Golang CLI tool that writes custom messages on GitHub's contribution graph by 
 ### Commands
 
 ```
-github-activity [flags] <message>     # Generate commits (default command)
-github-activity preview <message>     # Preview only, no commits
-github-activity profile <username>    # Fetch & display user's current grid
-github-activity update <message>      # Update existing message (force-push)
-github-activity clear                 # Remove all generated commits
+commit-canvas [flags] <message>     # Generate commits (default command)
+commit-canvas preview <message>     # Preview only, no commits
+commit-canvas profile <username>    # Fetch & display user's current grid
+commit-canvas update <message>      # Update existing message (force-push)
+commit-canvas clear                 # Remove all generated commits
 ```
 
 ### Interactive TUI Mode
 
-Launched with `github-activity` (no args) or `--interactive`. Guides user through:
+Launched with `commit-canvas` (no args) or `--interactive`. Guides user through:
 
 1. Message input (text field)
 2. Year selection
@@ -48,7 +48,7 @@ Uses Bubble Tea + Lip Gloss for the TUI.
 | Flag | Default | Description |
 |------|---------|-------------|
 | `--year` | current year | Target year for the contribution graph |
-| `--output` | `./github-activity-repo` | Path for the generated git repo |
+| `--output` | `./commit-canvas-repo` | Path for the generated git repo |
 | `--push` | `false` | Auto-push to GitHub |
 | `--force` | `false` | Allow force-push (for update/clear) |
 | `--remote` | — | GitHub remote URL (required with `--push`) |
@@ -119,7 +119,7 @@ Fallback: if profile is private or fetch fails, use `--commits-per-day` flag or 
 
 ### State Tracking
 
-A `.github-activity.json` file in the repo root stores:
+A `.commit-canvas.json` file in the repo root stores:
 
 ```json
 {
@@ -154,7 +154,7 @@ This enables `update` and `clear` commands to know what was previously generated
 | Leap year (Feb 29) | Date mapping accounts for 366 days |
 | Message too long for year | Configurable: truncate (warn), error, or span multi-year |
 | User has no git config | Require `--name` and `--email`; error with clear message |
-| Output dir exists (not ours) | Detect missing `.github-activity.json`, refuse to overwrite |
+| Output dir exists (not ours) | Detect missing `.commit-canvas.json`, refuse to overwrite |
 | Output dir exists (is ours) | Allow update/regenerate |
 | GitHub profile is private | Warn; fall back to manual `--commits-per-day` |
 | Rate limiting on scrape | Graceful retry with backoff, then fall back |
@@ -166,7 +166,7 @@ This enables `update` and `clear` commands to know what was previously generated
 ## Project Structure
 
 ```
-github-activity/
+commit-canvas/
 ├── main.go
 ├── go.mod / go.sum
 ├── cmd/

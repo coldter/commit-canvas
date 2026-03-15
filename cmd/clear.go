@@ -5,19 +5,19 @@ import (
 	"fmt"
 	"os"
 
+	gitpkg "github.com/coldter/commit-canvas/internal/git"
 	"github.com/spf13/cobra"
-	gitpkg "github.com/user/github-activity/internal/git"
 )
 
 var clearCmd = &cobra.Command{
 	Use:   "clear",
 	Short: "Delete the generated repo and optionally wipe the remote",
-	Long: `Remove the local github-activity repo. Use --push --force --remote to also
+	Long: `Remove the local commit-canvas repo. Use --push --force --remote to also
 force-push an empty repo to the remote, clearing the contribution graph.
 
 Examples:
-  github-activity clear
-  github-activity clear --push --force --remote git@github.com:user/repo.git`,
+  commit-canvas clear
+  commit-canvas clear --push --force --remote git@github.com:user/repo.git`,
 	RunE: runClear,
 }
 
@@ -35,7 +35,7 @@ func runClear(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	if !gitpkg.HasState(output) {
-		return fmt.Errorf("no github-activity repo found at %q", output)
+		return fmt.Errorf("no commit-canvas repo found at %q", output)
 	}
 
 	state, err := gitpkg.LoadState(output)
@@ -61,7 +61,7 @@ func runClear(cmd *cobra.Command, args []string) error {
 			return fmt.Errorf("adding remote: %w", err)
 		}
 		if err := gitpkg.CreateBackdatedCommit(output,
-			state.CreatedAt, "github-activity", "noreply@github.com", "clear"); err != nil {
+			state.CreatedAt, "commit-canvas", "noreply@github.com", "clear"); err != nil {
 			return fmt.Errorf("creating empty commit: %w", err)
 		}
 		if err := gitpkg.RenameBranch(output, "main"); err != nil {

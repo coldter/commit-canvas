@@ -5,14 +5,14 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/coldter/commit-canvas/internal/tui"
 	"github.com/spf13/cobra"
-	"github.com/user/github-activity/internal/tui"
 )
 
 var rootCmd = &cobra.Command{
-	Use:   "github-activity",
+	Use:   "commit-canvas",
 	Short: "Write messages on your GitHub contribution graph",
-	Long: `github-activity renders custom messages as pixel art on GitHub's contribution
+	Long: `commit-canvas renders custom messages as pixel art on GitHub's contribution
 graph by generating strategically backdated git commits.
 
 By default, everything targets the rolling "last year" window — the same
@@ -20,11 +20,11 @@ view GitHub shows on your profile page. Use --year to target a specific
 calendar year instead.
 
 Quick start:
-  github-activity                                     Launch interactive mode
-  github-activity preview "HELLO"                     Preview on rolling window
-  github-activity preview "HI" --username myname      Preview overlaid on your activity
-  github-activity generate "HI" --name "Me" --email "me@example.com"
-  github-activity profile myname                      View anyone's contribution graph
+  commit-canvas                                     Launch interactive mode
+  commit-canvas preview "HELLO"                     Preview on rolling window
+  commit-canvas preview "HI" --username myname      Preview overlaid on your activity
+  commit-canvas generate "HI" --name "Me" --email "me@example.com"
+  commit-canvas profile myname                      View anyone's contribution graph
 
 Run with no arguments to start the interactive TUI mode.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -64,7 +64,7 @@ func init() {
 	pf.String("username", "", "GitHub username — enables auto-calibration and overlay preview")
 
 	// Output
-	pf.String("output", "./github-activity-repo", "Directory path for the generated git repo")
+	pf.String("output", "./commit-canvas-repo", "Directory path for the generated git repo")
 	pf.Bool("push", false, "Push to GitHub after generating (requires --remote)")
 	pf.Bool("force", false, "Allow destructive operations like force-push")
 	pf.String("remote", "", "GitHub remote URL (e.g. git@github.com:user/repo.git)")

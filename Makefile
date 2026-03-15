@@ -1,6 +1,6 @@
 .PHONY: build test lint clean
 
-BINARY=github-activity
+BINARY=commit-canvas
 
 build:
 	go build -o $(BINARY) .

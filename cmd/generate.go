@@ -6,11 +6,11 @@ import (
 	"os"
 	"time"
 
+	gitpkg "github.com/coldter/commit-canvas/internal/git"
+	"github.com/coldter/commit-canvas/internal/github"
+	"github.com/coldter/commit-canvas/internal/grid"
+	"github.com/coldter/commit-canvas/internal/preview"
 	"github.com/spf13/cobra"
-	gitpkg "github.com/user/github-activity/internal/git"
-	"github.com/user/github-activity/internal/github"
-	"github.com/user/github-activity/internal/grid"
-	"github.com/user/github-activity/internal/preview"
 )
 
 var generateCmd = &cobra.Command{
@@ -22,13 +22,13 @@ message on GitHub's contribution graph.
 Requires --name and --email for commit authorship. Use --username to
 auto-calibrate commit intensity based on your existing GitHub activity.
 
-Tip: Run "github-activity" with no arguments for an interactive guided mode
+Tip: Run "commit-canvas" with no arguments for an interactive guided mode
 that walks you through all options step by step.
 
 Examples:
-  github-activity generate "HELLO" --name "User" --email "u@example.com"
-  github-activity generate "HI" --name "User" --email "u@example.com" --username myname --align center
-  github-activity generate "GO" --name "User" --email "u@example.com" --year 2024 --push --remote git@github.com:user/repo.git`,
+  commit-canvas generate "HELLO" --name "User" --email "u@example.com"
+  commit-canvas generate "HI" --name "User" --email "u@example.com" --username myname --align center
+  commit-canvas generate "GO" --name "User" --email "u@example.com" --year 2024 --push --remote git@github.com:user/repo.git`,
 	Args: cobra.ExactArgs(1),
 	RunE: RunGenerate,
 }
@@ -75,7 +75,7 @@ func RunGenerate(cmd *cobra.Command, args []string) error {
 
 	// Check output directory
 	if gitpkg.HasState(output) {
-		return fmt.Errorf("output directory %q already has a github-activity repo; use 'update' command instead", output)
+		return fmt.Errorf("output directory %q already has a commit-canvas repo; use 'update' command instead", output)
 	}
 	if info, err := os.Stat(output); err == nil && info.IsDir() {
 		entries, _ := os.ReadDir(output)

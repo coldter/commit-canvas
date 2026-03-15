@@ -19,7 +19,7 @@
 
 **Step 1: Initialize Go module**
 
-Run: `go mod init github.com/user/github-activity`
+Run: `go mod init github.com/coldter/commit-canvas`
 Expected: `go.mod` created
 
 **Step 2: Create main.go entry point**
@@ -31,7 +31,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/user/github-activity/cmd"
+	"github.com/coldter/commit-canvas/cmd"
 )
 
 func main() {
@@ -47,7 +47,7 @@ func main() {
 ```makefile
 .PHONY: build test lint clean
 
-BINARY=github-activity
+BINARY=commit-canvas
 
 build:
 	go build -o $(BINARY) .
@@ -75,7 +75,7 @@ import (
 )
 
 var rootCmd = &cobra.Command{
-	Use:   "github-activity",
+	Use:   "commit-canvas",
 	Short: "Write messages on your GitHub contribution graph",
 	Long:  "A CLI tool that generates backdated git commits to render custom messages as pixel art on GitHub's contribution graph.",
 }
@@ -88,7 +88,7 @@ func Execute() error {
 
 **Step 5: Verify it compiles**
 
-Run: `go build -o github-activity .`
+Run: `go build -o commit-canvas .`
 Expected: Binary created, no errors
 
 **Step 6: Commit**
@@ -557,7 +557,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/user/github-activity/internal/font"
+	"github.com/coldter/commit-canvas/internal/font"
 )
 
 // Alignment controls where the message is placed in the grid.
@@ -749,7 +749,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/user/github-activity/internal/grid"
+	"github.com/coldter/commit-canvas/internal/grid"
 )
 
 func TestRenderASCII_EmptyGrid(t *testing.T) {
@@ -798,7 +798,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/user/github-activity/internal/grid"
+	"github.com/coldter/commit-canvas/internal/grid"
 )
 
 const (
@@ -955,7 +955,7 @@ import (
 	"time"
 )
 
-const stateFileName = ".github-activity.json"
+const stateFileName = ".commit-canvas.json"
 
 // State tracks the generated repo's configuration.
 type State struct {
@@ -1323,11 +1323,11 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
-	"github.com/user/github-activity/internal/font"
-	gitpkg "github.com/user/github-activity/internal/git"
-	"github.com/user/github-activity/internal/github"
-	"github.com/user/github-activity/internal/grid"
-	"github.com/user/github-activity/internal/preview"
+	"github.com/coldter/commit-canvas/internal/font"
+	gitpkg "github.com/coldter/commit-canvas/internal/git"
+	"github.com/coldter/commit-canvas/internal/github"
+	"github.com/coldter/commit-canvas/internal/grid"
+	"github.com/coldter/commit-canvas/internal/preview"
 )
 
 var generateCmd = &cobra.Command{
@@ -1369,7 +1369,7 @@ func runGenerate(cmd *cobra.Command, args []string) error {
 
 	// Check output directory
 	if gitpkg.HasState(output) {
-		return fmt.Errorf("output directory %q already has a github-activity repo; use 'update' command instead", output)
+		return fmt.Errorf("output directory %q already has a commit-canvas repo; use 'update' command instead", output)
 	}
 	if info, err := os.Stat(output); err == nil && info.IsDir() {
 		// Directory exists but isn't ours — check if it's empty
@@ -1502,8 +1502,8 @@ import (
 	"fmt"
 
 	"github.com/spf13/cobra"
-	"github.com/user/github-activity/internal/grid"
-	"github.com/user/github-activity/internal/preview"
+	"github.com/coldter/commit-canvas/internal/grid"
+	"github.com/coldter/commit-canvas/internal/preview"
 )
 
 var previewCmd = &cobra.Command{
@@ -1560,7 +1560,7 @@ import (
 )
 
 var rootCmd = &cobra.Command{
-	Use:   "github-activity",
+	Use:   "commit-canvas",
 	Short: "Write messages on your GitHub contribution graph",
 	Long:  "A CLI tool that generates backdated git commits to render custom messages as pixel art on GitHub's contribution graph.",
 }
@@ -1573,7 +1573,7 @@ func Execute() error {
 func init() {
 	pf := rootCmd.PersistentFlags()
 	pf.Int("year", time.Now().Year(), "Target year for the contribution graph")
-	pf.String("output", "./github-activity-repo", "Path for the generated git repo")
+	pf.String("output", "./commit-canvas-repo", "Path for the generated git repo")
 	pf.Bool("push", false, "Auto-push to GitHub after generating")
 	pf.Bool("force", false, "Allow force-push (for update/clear)")
 	pf.String("remote", "", "GitHub remote URL")
@@ -1592,7 +1592,7 @@ func init() {
 
 **Step 4: Verify it compiles**
 
-Run: `go build -o github-activity . && ./github-activity preview "HI" --year 2025`
+Run: `go build -o commit-canvas . && ./commit-canvas preview "HI" --year 2025`
 Expected: ASCII preview output showing "HI"
 
 **Step 5: Commit**
@@ -1621,9 +1621,9 @@ import (
 	"fmt"
 
 	"github.com/spf13/cobra"
-	"github.com/user/github-activity/internal/github"
-	"github.com/user/github-activity/internal/grid"
-	"github.com/user/github-activity/internal/preview"
+	"github.com/coldter/commit-canvas/internal/github"
+	"github.com/coldter/commit-canvas/internal/grid"
+	"github.com/coldter/commit-canvas/internal/preview"
 )
 
 var profileCmd = &cobra.Command{
@@ -1699,12 +1699,12 @@ import (
 	"os"
 
 	"github.com/spf13/cobra"
-	gitpkg "github.com/user/github-activity/internal/git"
+	gitpkg "github.com/coldter/commit-canvas/internal/git"
 )
 
 var updateCmd = &cobra.Command{
 	Use:   "update [message]",
-	Short: "Update the message in an existing github-activity repo",
+	Short: "Update the message in an existing commit-canvas repo",
 	Args:  cobra.ExactArgs(1),
 	RunE:  runUpdate,
 }
@@ -1718,7 +1718,7 @@ func runUpdate(cmd *cobra.Command, args []string) error {
 	force, _ := cmd.Flags().GetBool("force")
 
 	if !gitpkg.HasState(output) {
-		return fmt.Errorf("no github-activity repo found at %q; use 'generate' first", output)
+		return fmt.Errorf("no commit-canvas repo found at %q; use 'generate' first", output)
 	}
 
 	oldState, err := gitpkg.LoadState(output)
@@ -1772,12 +1772,12 @@ import (
 	"os"
 
 	"github.com/spf13/cobra"
-	gitpkg "github.com/user/github-activity/internal/git"
+	gitpkg "github.com/coldter/commit-canvas/internal/git"
 )
 
 var clearCmd = &cobra.Command{
 	Use:   "clear",
-	Short: "Remove all generated commits from the github-activity repo",
+	Short: "Remove all generated commits from the commit-canvas repo",
 	RunE:  runClear,
 }
 
@@ -1792,7 +1792,7 @@ func runClear(cmd *cobra.Command, args []string) error {
 	remote, _ := cmd.Flags().GetString("remote")
 
 	if !gitpkg.HasState(output) {
-		return fmt.Errorf("no github-activity repo found at %q", output)
+		return fmt.Errorf("no commit-canvas repo found at %q", output)
 	}
 
 	state, err := gitpkg.LoadState(output)
@@ -1821,7 +1821,7 @@ func runClear(cmd *cobra.Command, args []string) error {
 		}
 		// Create one empty commit so we can push
 		if err := gitpkg.CreateBackdatedCommit(output,
-			state.CreatedAt, "github-activity", "noreply@github.com", "clear"); err != nil {
+			state.CreatedAt, "commit-canvas", "noreply@github.com", "clear"); err != nil {
 			return fmt.Errorf("creating empty commit: %w", err)
 		}
 		if err := gitpkg.RenameBranch(output, "main"); err != nil {
@@ -1841,12 +1841,12 @@ func runClear(cmd *cobra.Command, args []string) error {
 
 **Step 4: Verify all commands compile**
 
-Run: `go build -o github-activity .`
+Run: `go build -o commit-canvas .`
 Expected: Binary builds successfully
 
 **Step 5: Verify commands show up in help**
 
-Run: `./github-activity --help`
+Run: `./commit-canvas --help`
 Expected: Lists generate, preview, profile, update, clear subcommands
 
 **Step 6: Commit**
@@ -1881,8 +1881,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/user/github-activity/internal/grid"
-	"github.com/user/github-activity/internal/preview"
+	"github.com/coldter/commit-canvas/internal/grid"
+	"github.com/coldter/commit-canvas/internal/preview"
 )
 
 // Config holds the final configuration from the TUI session.
@@ -1945,7 +1945,7 @@ func NewModel() model {
 		align:    "left",
 		padding:  1,
 		overflow: "truncate",
-		output:   "./github-activity-repo",
+		output:   "./commit-canvas-repo",
 		contrast: "high",
 	}
 }
@@ -2144,7 +2144,7 @@ rootCmd.Flags().Bool("interactive", false, "Launch interactive TUI mode")
 
 **Step 4: Verify it compiles**
 
-Run: `go build -o github-activity .`
+Run: `go build -o commit-canvas .`
 Expected: Binary builds successfully
 
 **Step 5: Commit**
@@ -2213,8 +2213,8 @@ func TestIntegration_GenerateCommand(t *testing.T) {
 	}
 
 	// Verify state file exists
-	if _, err := os.Stat(filepath.Join(outputDir, ".github-activity.json")); err != nil {
-		t.Fatal("expected .github-activity.json in output")
+	if _, err := os.Stat(filepath.Join(outputDir, ".commit-canvas.json")); err != nil {
+		t.Fatal("expected .commit-canvas.json in output")
 	}
 
 	// Verify commits exist
@@ -2232,7 +2232,7 @@ func TestIntegration_GenerateCommand(t *testing.T) {
 
 func buildBinary(t *testing.T) string {
 	t.Helper()
-	binary := filepath.Join(t.TempDir(), "github-activity")
+	binary := filepath.Join(t.TempDir(), "commit-canvas")
 	cmd := exec.Command("go", "build", "-o", binary, ".")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("build failed: %v\n%s", err, string(out))

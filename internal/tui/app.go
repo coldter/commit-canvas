@@ -8,8 +8,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/user/github-activity/internal/grid"
-	"github.com/user/github-activity/internal/preview"
+	"github.com/coldter/commit-canvas/internal/grid"
+	"github.com/coldter/commit-canvas/internal/preview"
 )
 
 // Config holds the final configuration from the TUI session.
@@ -75,7 +75,7 @@ func newModel() model {
 		align:    "left",
 		padding:  1,
 		overflow: "truncate",
-		output:   "./github-activity-repo",
+		output:   "./commit-canvas-repo",
 		contrast: "high",
 	}
 }
@@ -257,7 +257,7 @@ func (m model) View() string {
 	}
 
 	var sb strings.Builder
-	sb.WriteString(titleStyle.Render("  GitHub Activity — Interactive Mode") + "\n\n")
+	sb.WriteString(titleStyle.Render("  Commit Canvas — Interactive Mode") + "\n\n")
 
 	switch m.step {
 	case stepMessage:
