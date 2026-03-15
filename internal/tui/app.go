@@ -3,6 +3,7 @@ package tui
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -30,8 +31,10 @@ type step int
 
 const (
 	stepMessage step = iota
+	stepAuthorName
+	stepAuthorEmail
 	stepYear
-	stepOptions
+	stepAlign
 	stepPreview
 	stepConfirm
 )
@@ -39,6 +42,7 @@ const (
 type model struct {
 	step        step
 	message     string
+	yearInput   string // raw text input for year
 	year        int
 	align       string
 	padding     int
@@ -56,16 +60,18 @@ type model struct {
 }
 
 var (
-	titleStyle  = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("205"))
-	labelStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color("241"))
-	activeStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("86"))
-	errorStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color("196"))
+	titleStyle   = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("205"))
+	labelStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("241"))
+	activeStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color("86"))
+	errorStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("196"))
+	successStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("82"))
+	dimStyle     = lipgloss.NewStyle().Foreground(lipgloss.Color("239"))
 )
 
 func newModel() model {
 	return model{
 		step:     stepMessage,
-		year:     0, // 0 = rolling window (matches CLI default)
+		year:     0,
 		align:    "left",
 		padding:  1,
 		overflow: "truncate",
@@ -85,47 +91,130 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "ctrl+c":
 			m.quitting = true
 			return m, tea.Quit
-		case "q":
-			if m.step != stepMessage {
-				m.quitting = true
-				return m, tea.Quit
-			}
-			m.message += "q"
-			m.updatePreview()
+		case "esc":
+			return m.handleBack()
 		case "enter":
 			return m.handleEnter()
 		case "backspace":
-			if m.step == stepMessage && len(m.message) > 0 {
-				runes := []rune(m.message)
-				m.message = string(runes[:len(runes)-1])
-				m.updatePreview()
-			}
+			m.handleBackspace()
 		case "tab":
-			if m.step == stepOptions {
+			if m.step == stepAlign {
 				m.cursor = (m.cursor + 1) % 3
 			}
-		default:
-			if m.step == stepMessage && len(msg.String()) == 1 {
-				m.message += msg.String()
-				m.updatePreview()
+		case "shift+tab":
+			if m.step == stepAlign {
+				m.cursor = (m.cursor + 2) % 3 // wrap backwards
 			}
+		default:
+			m.handleTyping(msg.String())
 		}
 	}
 	return m, nil
 }
 
+func (m *model) handleTyping(key string) {
+	if len(key) != 1 {
+		return
+	}
+	switch m.step {
+	case stepMessage:
+		if key == "q" || (key >= " " && key <= "~") {
+			m.message += key
+			m.updatePreview()
+		}
+	case stepAuthorName:
+		m.authorName += key
+	case stepAuthorEmail:
+		m.authorEmail += key
+	case stepYear:
+		// Only accept digits
+		if key >= "0" && key <= "9" {
+			m.yearInput += key
+		}
+	}
+}
+
+func (m *model) handleBackspace() {
+	switch m.step {
+	case stepMessage:
+		if len(m.message) > 0 {
+			runes := []rune(m.message)
+			m.message = string(runes[:len(runes)-1])
+			m.updatePreview()
+		}
+	case stepAuthorName:
+		if len(m.authorName) > 0 {
+			m.authorName = m.authorName[:len(m.authorName)-1]
+		}
+	case stepAuthorEmail:
+		if len(m.authorEmail) > 0 {
+			m.authorEmail = m.authorEmail[:len(m.authorEmail)-1]
+		}
+	case stepYear:
+		if len(m.yearInput) > 0 {
+			m.yearInput = m.yearInput[:len(m.yearInput)-1]
+		}
+	}
+}
+
+func (m *model) handleBack() (tea.Model, tea.Cmd) {
+	m.err = nil
+	switch m.step {
+	case stepMessage:
+		// Can't go back from first step — quit instead
+		m.quitting = true
+		return m, tea.Quit
+	case stepAuthorName:
+		m.step = stepMessage
+	case stepAuthorEmail:
+		m.step = stepAuthorName
+	case stepYear:
+		m.step = stepAuthorEmail
+	case stepAlign:
+		m.step = stepYear
+		m.cursor = 0
+	case stepPreview:
+		m.step = stepAlign
+	case stepConfirm:
+		m.step = stepPreview
+	}
+	return m, nil
+}
+
 func (m *model) handleEnter() (tea.Model, tea.Cmd) {
+	m.err = nil
 	switch m.step {
 	case stepMessage:
 		if strings.TrimSpace(m.message) == "" {
 			m.err = fmt.Errorf("message cannot be empty")
 			return m, nil
 		}
-		m.err = nil
+		m.step = stepAuthorName
+	case stepAuthorName:
+		if strings.TrimSpace(m.authorName) == "" {
+			m.err = fmt.Errorf("author name is required")
+			return m, nil
+		}
+		m.step = stepAuthorEmail
+	case stepAuthorEmail:
+		if strings.TrimSpace(m.authorEmail) == "" {
+			m.err = fmt.Errorf("author email is required")
+			return m, nil
+		}
 		m.step = stepYear
 	case stepYear:
-		m.step = stepOptions
-	case stepOptions:
+		if m.yearInput == "" {
+			m.year = 0 // rolling window
+		} else {
+			y, err := strconv.Atoi(m.yearInput)
+			if err != nil || y < 2000 || y > 2100 {
+				m.err = fmt.Errorf("enter a valid year (2000-2100) or leave empty for rolling window")
+				return m, nil
+			}
+			m.year = y
+		}
+		m.step = stepAlign
+	case stepAlign:
 		aligns := []string{"left", "center", "right"}
 		m.align = aligns[m.cursor]
 		m.updatePreview()
@@ -155,6 +244,13 @@ func (m *model) updatePreview() {
 	}
 }
 
+func (m model) yearDisplay() string {
+	if m.year == 0 {
+		return "Last year (rolling window)"
+	}
+	return fmt.Sprintf("%d", m.year)
+}
+
 func (m model) View() string {
 	if m.quitting {
 		return "Cancelled.\n"
@@ -165,46 +261,89 @@ func (m model) View() string {
 
 	switch m.step {
 	case stepMessage:
-		sb.WriteString(labelStyle.Render("  Enter your message:") + "\n")
-		sb.WriteString(activeStyle.Render(fmt.Sprintf("  > %s█", m.message)) + "\n")
+		sb.WriteString(labelStyle.Render("  Step 1/6 — Enter your message") + "\n")
+		sb.WriteString(labelStyle.Render("  Characters: A-Z, 0-9, space, dash, dot, exclamation") + "\n\n")
+		sb.WriteString(activeStyle.Render(fmt.Sprintf("  > %s", m.message)) + "█\n")
 		if m.err != nil {
 			sb.WriteString(errorStyle.Render(fmt.Sprintf("  %v", m.err)) + "\n")
 		}
-		sb.WriteString("\n")
 		if strings.TrimSpace(m.message) != "" {
-			sb.WriteString(labelStyle.Render("  Live preview:") + "\n")
+			sb.WriteString("\n" + labelStyle.Render("  Live preview:") + "\n")
 			sb.WriteString(preview.RenderASCII(m.previewGrid))
 		}
+
+	case stepAuthorName:
+		m.viewSummaryLine(&sb, "Message", m.message)
+		sb.WriteString(labelStyle.Render("  Step 2/6 — Git author name") + "\n\n")
+		sb.WriteString(activeStyle.Render(fmt.Sprintf("  > %s", m.authorName)) + "█\n")
+		if m.err != nil {
+			sb.WriteString(errorStyle.Render(fmt.Sprintf("  %v", m.err)) + "\n")
+		}
+
+	case stepAuthorEmail:
+		m.viewSummaryLine(&sb, "Message", m.message)
+		m.viewSummaryLine(&sb, "Author", m.authorName)
+		sb.WriteString(labelStyle.Render("  Step 3/6 — Git author email") + "\n\n")
+		sb.WriteString(activeStyle.Render(fmt.Sprintf("  > %s", m.authorEmail)) + "█\n")
+		if m.err != nil {
+			sb.WriteString(errorStyle.Render(fmt.Sprintf("  %v", m.err)) + "\n")
+		}
+
 	case stepYear:
-		sb.WriteString(fmt.Sprintf("  Message: %s\n", activeStyle.Render(m.message)))
-		sb.WriteString(labelStyle.Render(fmt.Sprintf("  Year: %d (press Enter to confirm)", m.year)) + "\n")
-	case stepOptions:
-		sb.WriteString(fmt.Sprintf("  Message: %s\n", activeStyle.Render(m.message)))
-		sb.WriteString(fmt.Sprintf("  Year: %d\n", m.year))
-		sb.WriteString(labelStyle.Render("  Alignment (Tab to cycle, Enter to select):") + "\n")
+		m.viewSummaryLine(&sb, "Message", m.message)
+		m.viewSummaryLine(&sb, "Author", fmt.Sprintf("%s <%s>", m.authorName, m.authorEmail))
+		sb.WriteString(labelStyle.Render("  Step 4/6 — Target year") + "\n")
+		sb.WriteString(dimStyle.Render("  Leave empty for rolling window (GitHub default), or type a year") + "\n\n")
+		display := m.yearInput
+		if display == "" {
+			display = dimStyle.Render("rolling window")
+		}
+		sb.WriteString(activeStyle.Render(fmt.Sprintf("  > %s", display)) + "█\n")
+		if m.err != nil {
+			sb.WriteString(errorStyle.Render(fmt.Sprintf("  %v", m.err)) + "\n")
+		}
+
+	case stepAlign:
+		m.viewSummaryLine(&sb, "Message", m.message)
+		m.viewSummaryLine(&sb, "Author", fmt.Sprintf("%s <%s>", m.authorName, m.authorEmail))
+		m.viewSummaryLine(&sb, "Year", m.yearDisplay())
+		sb.WriteString(labelStyle.Render("  Step 5/6 — Message alignment") + "\n")
+		sb.WriteString(dimStyle.Render("  Tab to cycle, Enter to select") + "\n\n")
 		aligns := []string{"left", "center", "right"}
 		for i, a := range aligns {
-			prefix := "  "
 			if i == m.cursor {
-				prefix = activeStyle.Render("> ")
+				sb.WriteString(activeStyle.Render(fmt.Sprintf("  > %s", a)) + "\n")
+			} else {
+				sb.WriteString(fmt.Sprintf("    %s\n", a))
 			}
-			sb.WriteString(fmt.Sprintf("  %s%s\n", prefix, a))
 		}
+
 	case stepPreview:
-		sb.WriteString(fmt.Sprintf("  Message: %s | Year: %d | Align: %s\n\n",
-			activeStyle.Render(m.message), m.year, m.align))
-		sb.WriteString(labelStyle.Render("  Final preview:") + "\n")
+		m.viewSummaryLine(&sb, "Message", m.message)
+		m.viewSummaryLine(&sb, "Author", fmt.Sprintf("%s <%s>", m.authorName, m.authorEmail))
+		m.viewSummaryLine(&sb, "Year", m.yearDisplay())
+		m.viewSummaryLine(&sb, "Align", m.align)
+		sb.WriteString("\n" + labelStyle.Render("  Step 6/6 — Preview") + "\n\n")
 		sb.WriteString(preview.RenderASCII(m.previewGrid))
-		sb.WriteString("\n" + labelStyle.Render("  Press Enter to continue") + "\n")
+		sb.WriteString("\n" + labelStyle.Render("  Press Enter to continue to confirmation") + "\n")
+
 	case stepConfirm:
-		sb.WriteString(fmt.Sprintf("  Message: %s | Year: %d | Align: %s\n",
-			activeStyle.Render(m.message), m.year, m.align))
-		sb.WriteString(fmt.Sprintf("  Output: %s\n\n", m.output))
-		sb.WriteString(activeStyle.Render("  Press Enter to generate commits") + "\n")
+		sb.WriteString(successStyle.Render("  Ready to generate!") + "\n\n")
+		m.viewSummaryLine(&sb, "Message", m.message)
+		m.viewSummaryLine(&sb, "Author", fmt.Sprintf("%s <%s>", m.authorName, m.authorEmail))
+		m.viewSummaryLine(&sb, "Year", m.yearDisplay())
+		m.viewSummaryLine(&sb, "Align", m.align)
+		m.viewSummaryLine(&sb, "Output", m.output)
+		sb.WriteString("\n" + preview.RenderASCII(m.previewGrid))
+		sb.WriteString("\n" + successStyle.Render("  Press Enter to generate commits") + "\n")
 	}
 
-	sb.WriteString("\n" + labelStyle.Render("  q/ctrl+c: quit") + "\n")
+	sb.WriteString("\n" + dimStyle.Render("  Esc: back • Ctrl+C: quit") + "\n")
 	return sb.String()
+}
+
+func (m model) viewSummaryLine(sb *strings.Builder, label, value string) {
+	sb.WriteString(fmt.Sprintf("  %s %s\n", dimStyle.Render(label+":"), value))
 }
 
 // GetConfig returns the final configuration from the TUI session.

@@ -2,7 +2,11 @@
 package cmd
 
 import (
+	"fmt"
+	"os"
+
 	"github.com/spf13/cobra"
+	"github.com/user/github-activity/internal/tui"
 )
 
 var rootCmd = &cobra.Command{
@@ -16,14 +20,35 @@ view GitHub shows on your profile page. Use --year to target a specific
 calendar year instead.
 
 Quick start:
+  github-activity                                     Launch interactive mode
   github-activity preview "HELLO"                     Preview on rolling window
   github-activity preview "HI" --username myname      Preview overlaid on your activity
-  github-activity preview "HI" --year 2025            Preview on a specific year
   github-activity generate "HI" --name "Me" --email "me@example.com"
   github-activity profile myname                      View anyone's contribution graph
 
-The tool creates a local git repo with backdated commits. Push it to GitHub
-and the contribution graph on your profile will display your message.`,
+Run with no arguments to start the interactive TUI mode.`,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		config, err := tui.Run()
+		if err != nil {
+			return err
+		}
+		if !config.Confirmed {
+			return nil
+		}
+
+		// Set flags from TUI config so RunGenerate picks them up
+		cmd.Flags().Set("name", config.AuthorName)
+		cmd.Flags().Set("email", config.AuthorEmail)
+		cmd.Flags().Set("year", fmt.Sprintf("%d", config.Year))
+		cmd.Flags().Set("align", config.Align)
+		cmd.Flags().Set("padding", fmt.Sprintf("%d", config.Padding))
+		cmd.Flags().Set("overflow", config.Overflow)
+		cmd.Flags().Set("output", config.Output)
+		cmd.Flags().Set("preview", "false") // already previewed in TUI
+
+		fmt.Fprintf(os.Stderr, "\nGenerating commits...\n")
+		return RunGenerate(cmd, []string{config.Message})
+	},
 }
 
 // Execute runs the root command.
