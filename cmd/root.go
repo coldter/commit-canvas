@@ -10,7 +10,17 @@ import (
 var rootCmd = &cobra.Command{
 	Use:   "github-activity",
 	Short: "Write messages on your GitHub contribution graph",
-	Long:  "A CLI tool that generates backdated git commits to render custom messages as pixel art on GitHub's contribution graph.",
+	Long: `github-activity renders custom messages as pixel art on GitHub's contribution
+graph by generating strategically backdated git commits.
+
+Quick start:
+  github-activity preview "HELLO"                     Preview the message
+  github-activity preview "HI" --username myname      Preview overlaid on your real activity
+  github-activity generate "HI" --name "Me" --email "me@example.com"
+  github-activity profile myname                      View anyone's contribution graph
+
+The tool creates a local git repo with backdated commits. Push it to GitHub
+and the contribution graph on your profile will display your message.`,
 }
 
 // Execute runs the root command.
@@ -20,19 +30,29 @@ func Execute() error {
 
 func init() {
 	pf := rootCmd.PersistentFlags()
+
+	// Target
 	pf.Int("year", time.Now().Year(), "Target year for the contribution graph")
-	pf.String("output", "./github-activity-repo", "Path for the generated git repo")
-	pf.Bool("push", false, "Auto-push to GitHub after generating")
-	pf.Bool("force", false, "Allow force-push (for update/clear)")
-	pf.String("remote", "", "GitHub remote URL")
-	pf.String("overflow", "truncate", "Overflow mode: truncate, error, multi-year")
-	pf.Bool("preview", true, "Show ASCII preview before generating")
-	pf.String("email", "", "Commit author email")
-	pf.String("name", "", "Commit author name")
-	pf.String("username", "", "GitHub username for auto-calibration")
+	pf.String("username", "", "GitHub username — enables auto-calibration and overlay preview")
+
+	// Output
+	pf.String("output", "./github-activity-repo", "Directory path for the generated git repo")
+	pf.Bool("push", false, "Push to GitHub after generating (requires --remote)")
+	pf.Bool("force", false, "Allow destructive operations like force-push")
+	pf.String("remote", "", "GitHub remote URL (e.g. git@github.com:user/repo.git)")
+
+	// Message rendering
 	pf.String("align", "left", "Message alignment: left, center, right")
 	pf.Int("padding", 1, "Column spacing between characters")
-	pf.Int("start-week", 0, "Manual start week column (0=auto)")
-	pf.String("contrast", "high", "Commit intensity: high, medium, low")
-	pf.Int("commits-per-day", 0, "Manual override for commits per active day (0=auto)")
+	pf.String("overflow", "truncate", "Long message handling: truncate, error, multi-year")
+	pf.Int("start-week", 0, "Start column for the message (0 = auto from alignment)")
+
+	// Commit control
+	pf.String("name", "", "Git author name (required for generate)")
+	pf.String("email", "", "Git author email (required for generate)")
+	pf.String("contrast", "high", "Commit intensity relative to existing activity: high, medium, low")
+	pf.Int("commits-per-day", 0, "Exact commits per active day (0 = auto-calibrate)")
+
+	// Display
+	pf.Bool("preview", true, "Show ASCII preview before generating commits")
 }

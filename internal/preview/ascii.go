@@ -9,21 +9,23 @@ import (
 	"github.com/user/github-activity/internal/grid"
 )
 
-// Intensity characters from empty to full, using double-width for better resolution.
-var intensityChars = [5]string{"  ", "░░", "▒▒", "▓▓", "██"}
+const (
+	colWidth   = 2  // each grid column is 2 characters wide
+	labelWidth = 4  // "Mon " day label width
+)
 
-// Single-width characters for compact view.
-var intensityCharsSingle = [5]string{" ", "░", "▒", "▓", "█"}
+// Intensity characters: level 0 uses a dot to maintain grid shape.
+var intensityChars = [5]string{"··", "░░", "▒▒", "▓▓", "██"}
 
-// RenderASCII renders a grid as an ASCII art string for terminal display.
+// RenderASCII renders a boolean grid for message previews.
 func RenderASCII(g grid.Grid) string {
 	var sb strings.Builder
 	for row := 0; row < grid.GridRows(); row++ {
 		for col := 0; col < grid.GridColumns(); col++ {
 			if g[row][col] {
-				sb.WriteString(intensityCharsSingle[4])
+				sb.WriteString("█")
 			} else {
-				sb.WriteString(intensityCharsSingle[0])
+				sb.WriteString(" ")
 			}
 		}
 		sb.WriteString("\n")
@@ -31,7 +33,7 @@ func RenderASCII(g grid.Grid) string {
 	return sb.String()
 }
 
-// RenderASCIIWithHeader renders the grid with a header showing the message.
+// RenderASCIIWithHeader renders a boolean grid with a header.
 func RenderASCIIWithHeader(g grid.Grid, message string, year int) string {
 	var sb strings.Builder
 	sb.WriteString(fmt.Sprintf("\n  Preview: %q on %d contribution graph\n\n", message, year))
@@ -40,39 +42,72 @@ func RenderASCIIWithHeader(g grid.Grid, message string, year int) string {
 	return sb.String()
 }
 
-// RenderIntensity renders an IntensityGrid with 4 shade levels + month headers.
+// buildMonthHeader creates a fixed-width month header aligned to grid columns.
+func buildMonthHeader(startDate time.Time) string {
+	totalWidth := grid.GridColumns() * colWidth
+	header := make([]byte, totalWidth)
+	for i := range header {
+		header[i] = ' '
+	}
+
+	// For each column, check if a new month's 1st falls within that week.
+	// This ensures labels appear at the column where the month actually starts.
+	lastLabelEnd := 0
+	for col := 0; col < grid.GridColumns(); col++ {
+		weekStart := startDate.AddDate(0, 0, col*7)
+		weekEnd := startDate.AddDate(0, 0, col*7+6)
+
+		// Find if the 1st of any month falls within this week
+		var monthToLabel time.Month
+		for d := weekStart; !d.After(weekEnd); d = d.AddDate(0, 0, 1) {
+			if d.Day() == 1 {
+				monthToLabel = d.Month()
+				break
+			}
+		}
+		// Special case: first column always gets a label
+		if col == 0 && monthToLabel == 0 {
+			monthToLabel = weekStart.Month()
+		}
+		if monthToLabel == 0 {
+			continue
+		}
+
+		name := time.Date(2000, monthToLabel, 1, 0, 0, 0, 0, time.UTC).Format("Jan")
+		pos := col * colWidth
+		if pos < lastLabelEnd {
+			continue
+		}
+		// Only place label if the full name fits
+		if pos+len(name) > totalWidth {
+			continue
+		}
+		for i := 0; i < len(name) && pos+i < totalWidth; i++ {
+			header[pos+i] = name[i]
+		}
+		lastLabelEnd = pos + len(name) + 1
+	}
+	return strings.TrimRight(string(header), " ")
+}
+
+// RenderIntensity renders an IntensityGrid with 4 shade levels, month headers,
+// day labels, and a legend.
 func RenderIntensity(g grid.IntensityGrid, startDate time.Time) string {
 	var sb strings.Builder
 
-	// Month header row
-	sb.WriteString("      ")
-	currentMonth := time.Month(0)
-	for col := 0; col < grid.GridColumns(); col++ {
-		date := startDate.AddDate(0, 0, col*7)
-		if date.Month() != currentMonth {
-			currentMonth = date.Month()
-			name := date.Format("Jan")
-			sb.WriteString(name)
-			// Pad to align with double-width columns
-			remaining := 2 - len(name)%2
-			if remaining > 0 && remaining < 2 {
-				sb.WriteString(" ")
-			}
-		} else {
-			sb.WriteString("  ")
-		}
-	}
+	// Month header — placed at exact character positions
+	sb.WriteString(strings.Repeat(" ", labelWidth))
+	sb.WriteString(buildMonthHeader(startDate))
 	sb.WriteString("\n")
 
-	// Day labels for rows
 	dayLabels := [7]string{"Sun ", "Mon ", "Tue ", "Wed ", "Thu ", "Fri ", "Sat "}
 
 	for row := 0; row < grid.GridRows(); row++ {
-		// Only show Mon, Wed, Fri labels (like GitHub)
+		// Show Mon, Wed, Fri labels (like GitHub)
 		if row == 1 || row == 3 || row == 5 {
 			sb.WriteString(dayLabels[row])
 		} else {
-			sb.WriteString("    ")
+			sb.WriteString(strings.Repeat(" ", labelWidth))
 		}
 
 		for col := 0; col < grid.GridColumns(); col++ {
@@ -89,11 +124,14 @@ func RenderIntensity(g grid.IntensityGrid, startDate time.Time) string {
 	}
 
 	// Legend
-	sb.WriteString("\n      Less ")
+	sb.WriteString("\n")
+	sb.WriteString(strings.Repeat(" ", labelWidth))
+	sb.WriteString("Less ")
 	for i := 0; i <= 4; i++ {
 		sb.WriteString(intensityChars[i])
+		sb.WriteString(" ")
 	}
-	sb.WriteString(" More\n")
+	sb.WriteString("More\n")
 
 	return sb.String()
 }

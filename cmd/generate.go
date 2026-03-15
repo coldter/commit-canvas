@@ -16,8 +16,18 @@ import (
 var generateCmd = &cobra.Command{
 	Use:   "generate [message]",
 	Short: "Generate backdated commits to render a message on the contribution graph",
-	Args:  cobra.ExactArgs(1),
-	RunE:  RunGenerate,
+	Long: `Create a local git repo filled with backdated commits that spell out your
+message on GitHub's contribution graph.
+
+Requires --name and --email for commit authorship. Use --username to
+auto-calibrate commit intensity based on your existing GitHub activity.
+
+Examples:
+  github-activity generate "HELLO" --name "User" --email "u@example.com"
+  github-activity generate "HI" --name "User" --email "u@example.com" --username myname --align center
+  github-activity generate "GO" --name "User" --email "u@example.com" --year 2024 --push --remote git@github.com:user/repo.git`,
+	Args: cobra.ExactArgs(1),
+	RunE: RunGenerate,
 }
 
 func init() {

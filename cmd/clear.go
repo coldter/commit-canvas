@@ -11,8 +11,14 @@ import (
 
 var clearCmd = &cobra.Command{
 	Use:   "clear",
-	Short: "Remove all generated commits from the github-activity repo",
-	RunE:  runClear,
+	Short: "Delete the generated repo and optionally wipe the remote",
+	Long: `Remove the local github-activity repo. Use --push --force --remote to also
+force-push an empty repo to the remote, clearing the contribution graph.
+
+Examples:
+  github-activity clear
+  github-activity clear --push --force --remote git@github.com:user/repo.git`,
+	RunE: runClear,
 }
 
 func init() {
