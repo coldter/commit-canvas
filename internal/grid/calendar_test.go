@@ -54,6 +54,31 @@ func TestDateInYear(t *testing.T) {
 	}
 }
 
+func TestRollingStartDateFrom(t *testing.T) {
+	tests := []struct {
+		name  string
+		today time.Time
+	}{
+		{"Sunday", time.Date(2026, 3, 15, 0, 0, 0, 0, time.UTC)},
+		{"Monday", time.Date(2026, 3, 16, 0, 0, 0, 0, time.UTC)},
+		{"Saturday", time.Date(2026, 3, 14, 0, 0, 0, 0, time.UTC)},
+		{"LeapYear", time.Date(2024, 3, 1, 0, 0, 0, 0, time.UTC)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			start := RollingStartDateFrom(tt.today)
+			if start.Weekday() != time.Sunday {
+				t.Errorf("expected Sunday, got %s", start.Weekday())
+			}
+			// Start should be roughly 52 weeks before today
+			days := int(tt.today.Sub(start).Hours() / 24)
+			if days < 360 || days > 371 {
+				t.Errorf("expected ~364 days before today, got %d", days)
+			}
+		})
+	}
+}
+
 func TestGridColumns(t *testing.T) {
 	if GridColumns() != 53 {
 		t.Errorf("expected 53 columns, got %d", GridColumns())

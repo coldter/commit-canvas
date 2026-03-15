@@ -4,6 +4,7 @@ package cmd
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/spf13/cobra"
 	gitpkg "github.com/user/github-activity/internal/git"
@@ -31,7 +32,12 @@ func init() {
 func runUpdate(cmd *cobra.Command, args []string) error {
 	output, _ := cmd.Flags().GetString("output")
 	force, _ := cmd.Flags().GetBool("force")
+	push, _ := cmd.Flags().GetBool("push")
+	remote, _ := cmd.Flags().GetString("remote")
 
+	if err := validateOutputPath(output); err != nil {
+		return err
+	}
 	if !gitpkg.HasState(output) {
 		return fmt.Errorf("no github-activity repo found at %q; use 'generate' first", output)
 	}
@@ -46,13 +52,13 @@ func runUpdate(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("removing old repo: %w", err)
 	}
 
+	// Temporarily disable --push so RunGenerate only generates commits
+	cmd.Flags().Set("push", "false")
 	fmt.Println("Regenerating with new message...")
 	if err := RunGenerate(cmd, args); err != nil {
 		return err
 	}
 
-	push, _ := cmd.Flags().GetBool("push")
-	remote, _ := cmd.Flags().GetString("remote")
 	if push && force {
 		if remote == "" {
 			return fmt.Errorf("--remote is required when using --push")
@@ -69,5 +75,18 @@ func runUpdate(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("--force is required to push an update (this will overwrite the remote)")
 	}
 
+	return nil
+}
+
+// validateOutputPath prevents dangerous RemoveAll on sensitive paths.
+func validateOutputPath(output string) error {
+	abs, err := filepath.Abs(output)
+	if err != nil {
+		return fmt.Errorf("resolving path: %w", err)
+	}
+	home := os.Getenv("HOME")
+	if abs == "/" || abs == home || len(abs) < 4 {
+		return fmt.Errorf("refusing to operate on dangerous path: %s", abs)
+	}
 	return nil
 }

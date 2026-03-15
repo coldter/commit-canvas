@@ -31,7 +31,11 @@ func SaveState(dir string, state State) error {
 		return fmt.Errorf("marshaling state: %w", err)
 	}
 	path := filepath.Join(dir, stateFileName)
-	return os.WriteFile(path, data, 0644)
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0644); err != nil {
+		return fmt.Errorf("writing state temp file: %w", err)
+	}
+	return os.Rename(tmp, path)
 }
 
 // LoadState reads the state file from the given directory.

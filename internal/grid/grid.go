@@ -42,15 +42,23 @@ type Grid [7][53]bool
 type IntensityGrid [7][53]int
 
 // MaxCharsPerYear returns the max characters that fit in one year's graph.
+// Formula: N chars need N*charWidth + (N-1)*padding columns = N*(charWidth+padding) - padding.
+// So N = (gridColumns + padding) / (charWidth + padding).
 func MaxCharsPerYear(padding int) int {
+	if padding < 0 {
+		padding = 0
+	}
 	charCols := font.CharWidth() + padding
-	return gridColumns / charCols
+	return (gridColumns + padding) / charCols
 }
 
 // RenderMessage renders a text message into a contribution graph grid.
 func RenderMessage(message string, opts RenderOptions) (Grid, error) {
 	if strings.TrimSpace(message) == "" {
 		return Grid{}, fmt.Errorf("message cannot be empty")
+	}
+	if opts.Padding < 0 {
+		return Grid{}, fmt.Errorf("padding must be non-negative, got %d", opts.Padding)
 	}
 
 	message = strings.ToUpper(message)
@@ -90,6 +98,10 @@ func RenderMessage(message string, opts RenderOptions) (Grid, error) {
 		offset = 0
 	}
 	if opts.StartWeek > 0 {
+		if opts.StartWeek+totalCols > gridColumns {
+			return Grid{}, fmt.Errorf("start-week %d plus message width %d exceeds grid width %d",
+				opts.StartWeek, totalCols, gridColumns)
+		}
 		offset = opts.StartWeek
 	}
 

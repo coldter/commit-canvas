@@ -59,8 +59,9 @@ func TestIntegration_GenerateCommand(t *testing.T) {
 		t.Fatalf("git log failed: %v", err)
 	}
 	lines := strings.Split(strings.TrimSpace(string(gitOut)), "\n")
-	if len(lines) < 1 {
-		t.Error("expected at least one commit")
+	// "HI" has ~40 active cells, but some may fall outside the target year
+	if len(lines) < 20 {
+		t.Errorf("expected at least 20 commits for 'HI', got only %d", len(lines))
 	}
 }
 
@@ -68,7 +69,7 @@ func buildBinary(t *testing.T) string {
 	t.Helper()
 	binary := filepath.Join(t.TempDir(), "github-activity")
 	cmd := exec.Command("go", "build", "-o", binary, ".")
-	cmd.Dir = "/home/kuldeep/code/personal/github-activity"
+	// go test runs from module root for top-level test files — no cmd.Dir needed
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("build failed: %v\n%s", err, string(out))
 	}

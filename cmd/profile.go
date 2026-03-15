@@ -3,8 +3,6 @@ package cmd
 
 import (
 	"fmt"
-	"sort"
-	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/user/github-activity/internal/github"
@@ -45,6 +43,12 @@ func runProfile(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("fetching contributions: %w", err)
 	}
 
+	// Use consistent start date logic (same as preview/generate)
+	var startDate = grid.RollingStartDate()
+	if year > 0 {
+		startDate = grid.YearStartDate(year)
+	}
+
 	// Parse both levels (for display) and counts (for stats)
 	levels := github.ParseContributionLevels(data)
 	contributions, err := github.ParseContributionData(data)
@@ -52,28 +56,11 @@ func runProfile(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("parsing contributions: %w", err)
 	}
 
-	// Find the date range from the parsed data
-	var dates []string
-	for date := range levels {
-		dates = append(dates, date)
-	}
-	sort.Strings(dates)
-
-	if len(dates) == 0 {
-		return fmt.Errorf("no contribution data found for %s", username)
-	}
-
-	startDate, _ := time.Parse("2006-01-02", dates[0])
-	// Align to Sunday (start of week)
-	for startDate.Weekday() != time.Sunday {
-		startDate = startDate.AddDate(0, 0, -1)
-	}
-
 	// Build intensity grid from levels
 	var ig grid.IntensityGrid
 	for col := 0; col < grid.GridColumns(); col++ {
 		for row := 0; row < grid.GridRows(); row++ {
-			date := startDate.AddDate(0, 0, col*7+row)
+			date := grid.CellToDate(startDate, col, row)
 			dateStr := date.Format("2006-01-02")
 			if level, ok := levels[dateStr]; ok {
 				ig[row][col] = level

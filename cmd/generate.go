@@ -191,6 +191,12 @@ func RunGenerate(cmd *cobra.Command, args []string) error {
 		}
 	}
 
+	if commitCount == 0 {
+		// Clean up the empty repo
+		os.RemoveAll(output)
+		return fmt.Errorf("no commits generated — all %d active cells fall after today's date; try --year with a past year or use --align to shift the message", len(activeCells))
+	}
+
 	// Rename branch to main after first commit
 	if err := gitpkg.RenameBranch(output, "main"); err != nil {
 		fmt.Fprintf(os.Stderr, "Warning: could not rename branch to main: %v\n", err)

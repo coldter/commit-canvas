@@ -24,9 +24,8 @@ func CreateBackdatedCommit(repoPath string, date time.Time, name, email, message
 	if err != nil {
 		return fmt.Errorf("opening activity file: %w", err)
 	}
-	_, err = fmt.Fprintf(f, "%s\n", date.Format(time.RFC3339))
-	f.Close()
-	if err != nil {
+	defer f.Close()
+	if _, err := fmt.Fprintf(f, "%s\n", date.Format(time.RFC3339)); err != nil {
 		return fmt.Errorf("writing to activity file: %w", err)
 	}
 

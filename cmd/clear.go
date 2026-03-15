@@ -31,6 +31,9 @@ func runClear(cmd *cobra.Command, args []string) error {
 	push, _ := cmd.Flags().GetBool("push")
 	remote, _ := cmd.Flags().GetString("remote")
 
+	if err := validateOutputPath(output); err != nil {
+		return err
+	}
 	if !gitpkg.HasState(output) {
 		return fmt.Errorf("no github-activity repo found at %q", output)
 	}

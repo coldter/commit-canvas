@@ -4,7 +4,6 @@ package tui
 import (
 	"fmt"
 	"strings"
-	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -63,11 +62,10 @@ var (
 	errorStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color("196"))
 )
 
-// NewModel creates a new TUI model.
-func NewModel() model {
+func newModel() model {
 	return model{
 		step:     stepMessage,
-		year:     time.Now().Year(),
+		year:     0, // 0 = rolling window (matches CLI default)
 		align:    "left",
 		padding:  1,
 		overflow: "truncate",
@@ -84,23 +82,22 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.KeyMsg:
 		switch msg.String() {
-		case "ctrl+c", "q":
+		case "ctrl+c":
+			m.quitting = true
+			return m, tea.Quit
+		case "q":
 			if m.step != stepMessage {
 				m.quitting = true
 				return m, tea.Quit
 			}
-			// In message step, 'q' is just a character
-			if msg.String() == "ctrl+c" {
-				m.quitting = true
-				return m, tea.Quit
-			}
-			m.message += msg.String()
+			m.message += "q"
 			m.updatePreview()
 		case "enter":
 			return m.handleEnter()
 		case "backspace":
 			if m.step == stepMessage && len(m.message) > 0 {
-				m.message = m.message[:len(m.message)-1]
+				runes := []rune(m.message)
+				m.message = string(runes[:len(runes)-1])
 				m.updatePreview()
 			}
 		case "tab":
@@ -229,12 +226,15 @@ func (m model) GetConfig() Config {
 
 // Run starts the TUI application and returns the final config.
 func Run() (Config, error) {
-	m := NewModel()
+	m := newModel()
 	p := tea.NewProgram(m)
 	finalModel, err := p.Run()
 	if err != nil {
 		return Config{}, fmt.Errorf("running TUI: %w", err)
 	}
-	fm := finalModel.(model)
+	fm, ok := finalModel.(model)
+	if !ok {
+		return Config{}, fmt.Errorf("unexpected model type from TUI")
+	}
 	return fm.GetConfig(), nil
 }
