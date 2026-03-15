@@ -11,10 +11,18 @@ import (
 	"time"
 )
 
+// FetchDefaultContributions fetches the default "last year" rolling window contribution graph.
+// This matches what GitHub shows on the profile page by default.
+func FetchDefaultContributions(username string) ([]byte, error) {
+	return fetchURL(fmt.Sprintf("https://github.com/users/%s/contributions", username))
+}
+
 // FetchContributions fetches the contribution graph HTML for a GitHub user and year.
 func FetchContributions(username string, year int) ([]byte, error) {
-	url := fmt.Sprintf("https://github.com/users/%s/contributions?from=%d-01-01&to=%d-12-31", username, year, year)
+	return fetchURL(fmt.Sprintf("https://github.com/users/%s/contributions?from=%d-01-01&to=%d-12-31", username, year, year))
+}
 
+func fetchURL(url string) ([]byte, error) {
 	client := &http.Client{Timeout: 10 * time.Second}
 	resp, err := client.Get(url)
 	if err != nil {
@@ -117,4 +125,20 @@ func ParseContributionData(data []byte) (map[string]int, error) {
 		}
 	}
 	return contributions, nil
+}
+
+// ParseContributionLevels extracts date->level (0-4) pairs from GitHub's HTML.
+// This preserves the exact intensity levels GitHub uses for display.
+func ParseContributionLevels(data []byte) map[string]int {
+	levels := make(map[string]int)
+	matches := levelRe.FindAllSubmatch(data, -1)
+	for _, m := range matches {
+		date := string(m[1])
+		level, err := strconv.Atoi(string(m[2]))
+		if err != nil {
+			continue
+		}
+		levels[date] = level
+	}
+	return levels
 }

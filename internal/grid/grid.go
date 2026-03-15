@@ -38,6 +38,9 @@ type RenderOptions struct {
 // Grid is a 7-row by 53-column bitmap representing the contribution graph.
 type Grid [7][53]bool
 
+// IntensityGrid stores intensity levels (0-4) for each cell, matching GitHub's shading.
+type IntensityGrid [7][53]int
+
 // MaxCharsPerYear returns the max characters that fit in one year's graph.
 func MaxCharsPerYear(padding int) int {
 	charCols := font.CharWidth() + padding
