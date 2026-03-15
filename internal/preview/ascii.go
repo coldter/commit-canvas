@@ -148,6 +148,39 @@ func RenderIntensityWithHeader(g grid.IntensityGrid, startDate time.Time, title 
 	return sb.String()
 }
 
+// RenderMessagePreview renders a boolean message Grid as an intensity grid with
+// month headers and timeline context, showing where the message falls in time.
+func RenderMessagePreview(g grid.Grid, startDate time.Time, message string) string {
+	// Convert boolean grid to intensity grid (active = level 4)
+	var ig grid.IntensityGrid
+	today := time.Now().UTC().Truncate(24 * time.Hour)
+	for row := 0; row < grid.GridRows(); row++ {
+		for col := 0; col < grid.GridColumns(); col++ {
+			date := grid.CellToDate(startDate, col, row)
+			if date.After(today) {
+				// Future dates: leave as 0 (dots)
+				continue
+			}
+			if g[row][col] {
+				ig[row][col] = 4
+			}
+		}
+	}
+
+	endDate := startDate.AddDate(0, 0, 52*7+6)
+	if endDate.After(today) {
+		endDate = today
+	}
+	title := fmt.Sprintf("Preview: %q (%s to %s)",
+		message, startDate.Format("Jan 2, 2006"), endDate.Format("Jan 2, 2006"))
+
+	var sb strings.Builder
+	sb.WriteString(fmt.Sprintf("\n  %s\n\n", title))
+	sb.WriteString(RenderIntensity(ig, startDate))
+	sb.WriteString("\n")
+	return sb.String()
+}
+
 // OverlayMessageOnGrid combines an existing IntensityGrid (user's activity) with
 // a message Grid (the text to write). Message pixels are set to max intensity (4).
 // Returns the combined grid showing what the profile will look like after commits.

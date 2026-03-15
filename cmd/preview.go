@@ -4,6 +4,7 @@ package cmd
 import (
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/user/github-activity/internal/github"
@@ -42,6 +43,14 @@ func runPreview(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
+	// Determine start date: rolling window (default) or calendar year
+	var startDate time.Time
+	if year == 0 {
+		startDate = grid.RollingStartDate()
+	} else {
+		startDate = grid.YearStartDate(year)
+	}
+
 	g, err := grid.RenderMessage(message, grid.RenderOptions{
 		Align:    align,
 		Padding:  padding,
@@ -54,21 +63,25 @@ func runPreview(cmd *cobra.Command, args []string) error {
 	// If username provided, show overlay on existing activity
 	if username != "" {
 		fmt.Printf("Fetching contribution data for %s...\n", username)
-		data, fetchErr := github.FetchContributions(username, year)
+		var data []byte
+		var fetchErr error
+		if year == 0 {
+			data, fetchErr = github.FetchDefaultContributions(username)
+		} else {
+			data, fetchErr = github.FetchContributions(username, year)
+		}
 		if fetchErr != nil {
 			fmt.Fprintf(os.Stderr, "Warning: could not fetch contributions: %v\nShowing plain preview.\n", fetchErr)
-			fmt.Print(preview.RenderASCIIWithHeader(g, message, year))
+			fmt.Print(preview.RenderMessagePreview(g, startDate, message))
 			return nil
 		}
 
 		levels := github.ParseContributionLevels(data)
-		yearStart := grid.YearStartDate(year)
 
-		// Build intensity grid from existing activity
 		var base grid.IntensityGrid
 		for col := 0; col < grid.GridColumns(); col++ {
 			for row := 0; row < grid.GridRows(); row++ {
-				date := grid.CellToDate(yearStart, col, row)
+				date := grid.CellToDate(startDate, col, row)
 				dateStr := date.Format("2006-01-02")
 				if level, ok := levels[dateStr]; ok {
 					base[row][col] = level
@@ -76,7 +89,6 @@ func runPreview(cmd *cobra.Command, args []string) error {
 			}
 		}
 
-		// Count conflicts
 		conflicts := 0
 		for row := 0; row < grid.GridRows(); row++ {
 			for col := 0; col < grid.GridColumns(); col++ {
@@ -87,10 +99,10 @@ func runPreview(cmd *cobra.Command, args []string) error {
 		}
 
 		after := preview.OverlayMessageOnGrid(base, g)
-		fmt.Print(preview.RenderOverlayPreview(base, after, yearStart, message, conflicts))
+		fmt.Print(preview.RenderOverlayPreview(base, after, startDate, message, conflicts))
 		return nil
 	}
 
-	fmt.Print(preview.RenderASCIIWithHeader(g, message, year))
+	fmt.Print(preview.RenderMessagePreview(g, startDate, message))
 	return nil
 }

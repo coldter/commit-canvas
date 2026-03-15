@@ -2,8 +2,6 @@
 package cmd
 
 import (
-	"time"
-
 	"github.com/spf13/cobra"
 )
 
@@ -13,9 +11,14 @@ var rootCmd = &cobra.Command{
 	Long: `github-activity renders custom messages as pixel art on GitHub's contribution
 graph by generating strategically backdated git commits.
 
+By default, everything targets the rolling "last year" window — the same
+view GitHub shows on your profile page. Use --year to target a specific
+calendar year instead.
+
 Quick start:
-  github-activity preview "HELLO"                     Preview the message
-  github-activity preview "HI" --username myname      Preview overlaid on your real activity
+  github-activity preview "HELLO"                     Preview on rolling window
+  github-activity preview "HI" --username myname      Preview overlaid on your activity
+  github-activity preview "HI" --year 2025            Preview on a specific year
   github-activity generate "HI" --name "Me" --email "me@example.com"
   github-activity profile myname                      View anyone's contribution graph
 
@@ -32,7 +35,7 @@ func init() {
 	pf := rootCmd.PersistentFlags()
 
 	// Target
-	pf.Int("year", time.Now().Year(), "Target year for the contribution graph")
+	pf.Int("year", 0, "Target calendar year (0 = rolling last-year window, same as GitHub default)")
 	pf.String("username", "", "GitHub username — enables auto-calibration and overlay preview")
 
 	// Output

@@ -22,9 +22,24 @@ func YearStartDate(year int) time.Time {
 	return jan1.AddDate(0, 0, -offset)
 }
 
+// RollingStartDate returns the start date for GitHub's default "last year"
+// rolling window. This is the Sunday approximately 52 weeks before today,
+// matching what GitHub shows on the profile page by default.
+func RollingStartDate() time.Time {
+	return RollingStartDateFrom(time.Now().UTC())
+}
+
+// RollingStartDateFrom calculates the rolling start date relative to a given date.
+func RollingStartDateFrom(today time.Time) time.Time {
+	// Go back ~52 weeks from today, then align to Sunday
+	start := today.AddDate(0, 0, -364)
+	offset := int(start.Weekday())
+	return start.AddDate(0, 0, -offset)
+}
+
 // CellToDate converts a grid cell (col=week, row=day) to a calendar date.
-func CellToDate(yearStart time.Time, col, row int) time.Time {
-	return yearStart.AddDate(0, 0, col*7+row)
+func CellToDate(startDate time.Time, col, row int) time.Time {
+	return startDate.AddDate(0, 0, col*7+row)
 }
 
 // DateInYear checks whether a date falls within the given calendar year.

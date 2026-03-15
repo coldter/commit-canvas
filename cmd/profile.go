@@ -24,28 +24,20 @@ Use --year to show a specific calendar year instead.`,
 }
 
 func init() {
-	profileCmd.Flags().Bool("default", true, "Show the default rolling-window view (last 365 days)")
 	rootCmd.AddCommand(profileCmd)
 }
 
 func runProfile(cmd *cobra.Command, args []string) error {
 	username := args[0]
-	yearFlag := cmd.Flags().Changed("year")
-	useDefault, _ := cmd.Flags().GetBool("default")
-
-	// If --year was explicitly set, use year mode instead of default
-	if yearFlag {
-		useDefault = false
-	}
+	year, _ := cmd.Flags().GetInt("year")
 
 	var data []byte
 	var err error
 
-	if useDefault {
+	if year == 0 {
 		fmt.Printf("Fetching contribution graph for %s (last year)...\n", username)
 		data, err = github.FetchDefaultContributions(username)
 	} else {
-		year, _ := cmd.Flags().GetInt("year")
 		fmt.Printf("Fetching contribution graph for %s (%d)...\n", username, year)
 		data, err = github.FetchContributions(username, year)
 	}

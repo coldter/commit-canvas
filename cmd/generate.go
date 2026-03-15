@@ -61,6 +61,15 @@ func RunGenerate(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
+	// Determine start date: rolling window (default) or calendar year
+	today := time.Now().UTC().Truncate(24 * time.Hour)
+	var startDate time.Time
+	if year == 0 {
+		startDate = grid.RollingStartDate()
+	} else {
+		startDate = grid.YearStartDate(year)
+	}
+
 	// Check output directory
 	if gitpkg.HasState(output) {
 		return fmt.Errorf("output directory %q already has a github-activity repo; use 'update' command instead", output)
@@ -86,23 +95,26 @@ func RunGenerate(cmd *cobra.Command, args []string) error {
 	var fetchedData []byte
 	if username != "" {
 		fmt.Printf("Fetching contribution data for %s...\n", username)
-		data, fetchErr := github.FetchContributions(username, year)
+		var fetchErr error
+		if year == 0 {
+			fetchedData, fetchErr = github.FetchDefaultContributions(username)
+		} else {
+			fetchedData, fetchErr = github.FetchContributions(username, year)
+		}
 		if fetchErr != nil {
 			fmt.Fprintf(os.Stderr, "Warning: could not fetch contributions: %v\n", fetchErr)
-		} else {
-			fetchedData = data
+			fetchedData = nil
 		}
 	}
 
-	// Show preview (with overlay if we have user data)
+	// Show preview
 	if showPreview {
 		if fetchedData != nil {
 			levels := github.ParseContributionLevels(fetchedData)
-			yearStart := grid.YearStartDate(year)
 			var base grid.IntensityGrid
 			for col := 0; col < grid.GridColumns(); col++ {
 				for row := 0; row < grid.GridRows(); row++ {
-					date := grid.CellToDate(yearStart, col, row)
+					date := grid.CellToDate(startDate, col, row)
 					dateStr := date.Format("2006-01-02")
 					if level, ok := levels[dateStr]; ok {
 						base[row][col] = level
@@ -118,9 +130,9 @@ func RunGenerate(cmd *cobra.Command, args []string) error {
 					}
 				}
 			}
-			fmt.Print(preview.RenderOverlayPreview(base, after, yearStart, message, conflicts))
+			fmt.Print(preview.RenderOverlayPreview(base, after, startDate, message, conflicts))
 		} else {
-			fmt.Print(preview.RenderASCIIWithHeader(g, message, year))
+			fmt.Print(preview.RenderMessagePreview(g, startDate, message))
 		}
 	}
 
@@ -151,20 +163,24 @@ func RunGenerate(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("initializing repo: %w", err)
 	}
 
-	// Generate commits
-	yearStart := grid.YearStartDate(year)
+	// Generate commits — skip future dates
 	activeCells := g.ActiveCells()
-	totalCommits := len(activeCells) * commitsPerDay
-	fmt.Printf("Generating %d commits (%d active days x %d commits/day)...\n",
-		totalCommits, len(activeCells), commitsPerDay)
-
 	commitCount := 0
+	skipped := 0
 	for _, cell := range activeCells {
 		col, row := cell[0], cell[1]
-		date := grid.CellToDate(yearStart, col, row)
-		if !grid.DateInYear(date, year) {
+		date := grid.CellToDate(startDate, col, row)
+
+		// Skip future dates
+		if date.After(today) {
+			skipped++
 			continue
 		}
+		// In year mode, skip dates outside the target year
+		if year > 0 && !grid.DateInYear(date, year) {
+			continue
+		}
+
 		for i := 0; i < commitsPerDay; i++ {
 			commitDate := date.Add(time.Duration(i) * time.Minute)
 			msg := fmt.Sprintf("activity: %s (%d/%d)", date.Format("2006-01-02"), i+1, commitsPerDay)
@@ -192,6 +208,9 @@ func RunGenerate(cmd *cobra.Command, args []string) error {
 	}
 
 	fmt.Printf("Done! Generated %d commits in %s\n", commitCount, output)
+	if skipped > 0 {
+		fmt.Printf("Skipped %d cells that fall after today's date\n", skipped)
+	}
 
 	// Push if requested
 	if push {
