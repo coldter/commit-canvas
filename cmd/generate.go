@@ -22,6 +22,9 @@ message on GitHub's contribution graph.
 Requires --name and --email for commit authorship. Use --username to
 auto-calibrate commit intensity based on your existing GitHub activity.
 
+Tip: Run "github-activity" with no arguments for an interactive guided mode
+that walks you through all options step by step.
+
 Examples:
   github-activity generate "HELLO" --name "User" --email "u@example.com"
   github-activity generate "HI" --name "User" --email "u@example.com" --username myname --align center
