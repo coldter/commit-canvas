@@ -5,25 +5,46 @@ import (
 	"testing"
 )
 
-func TestParseContributionSVG(t *testing.T) {
-	svg := `<svg>
-<rect class="ContributionCalendar-day" data-date="2025-01-05" data-level="0" data-count="0"/>
-<rect class="ContributionCalendar-day" data-date="2025-01-06" data-level="2" data-count="5"/>
-<rect class="ContributionCalendar-day" data-date="2025-01-07" data-level="4" data-count="12"/>
-</svg>`
-
-	contributions, err := ParseContributionData([]byte(svg))
+func TestParseContributionData_Tooltips(t *testing.T) {
+	// Matches GitHub's actual HTML format with data-level on cells and tooltip text
+	html := `
+<td data-date="2025-01-05" id="contribution-day-component-0-0" data-level="0" class="ContributionCalendar-day"></td>
+<td data-date="2025-01-06" id="contribution-day-component-1-1" data-level="2" class="ContributionCalendar-day"></td>
+<td data-date="2025-01-07" id="contribution-day-component-2-2" data-level="4" class="ContributionCalendar-day"></td>
+<tool-tip for="contribution-day-component-1-1" popover="manual">5 contributions on January 6th.</tool-tip>
+<tool-tip for="contribution-day-component-2-2" popover="manual">12 contributions on January 7th.</tool-tip>
+`
+	contributions, err := ParseContributionData([]byte(html))
 	if err != nil {
 		t.Fatalf("ParseContributionData: %v", err)
-	}
-	if len(contributions) != 3 {
-		t.Fatalf("expected 3 entries, got %d", len(contributions))
 	}
 	if contributions["2025-01-06"] != 5 {
 		t.Errorf("expected count 5 for 2025-01-06, got %d", contributions["2025-01-06"])
 	}
 	if contributions["2025-01-07"] != 12 {
 		t.Errorf("expected count 12 for 2025-01-07, got %d", contributions["2025-01-07"])
+	}
+}
+
+func TestParseContributionData_LevelFallback(t *testing.T) {
+	// When no tooltips are present, fall back to data-level
+	html := `
+<td data-date="2025-03-10" id="c-0" data-level="0" class="ContributionCalendar-day"></td>
+<td data-date="2025-03-11" id="c-1" data-level="1" class="ContributionCalendar-day"></td>
+<td data-date="2025-03-12" id="c-2" data-level="3" class="ContributionCalendar-day"></td>
+`
+	contributions, err := ParseContributionData([]byte(html))
+	if err != nil {
+		t.Fatalf("ParseContributionData: %v", err)
+	}
+	if _, ok := contributions["2025-03-10"]; ok {
+		t.Error("expected level 0 to be excluded")
+	}
+	if contributions["2025-03-11"] != 2 {
+		t.Errorf("expected level 1 -> count 2, got %d", contributions["2025-03-11"])
+	}
+	if contributions["2025-03-12"] != 10 {
+		t.Errorf("expected level 3 -> count 10, got %d", contributions["2025-03-12"])
 	}
 }
 
