@@ -2,6 +2,7 @@
 package github
 
 import (
+	"fmt"
 	"testing"
 )
 
@@ -97,7 +98,7 @@ func TestCalibrateCommitsPerDay(t *testing.T) {
 		wantMin  int
 	}{
 		{"high", 13},
-		{"medium", 10},
+		{"medium", 5},
 		{"low", 5},
 	}
 	for _, tt := range tests {
@@ -112,5 +113,56 @@ func TestCalibrateCommitsPerDay_Empty(t *testing.T) {
 	got := CalibrateCommitsPerDay(nil, "high")
 	if got < 1 {
 		t.Errorf("expected at least 1 commit for empty contributions, got %d", got)
+	}
+}
+
+func TestCalibrateCommitsPerDay_Capped(t *testing.T) {
+	// Simulate a user with an outlier day (80 commits)
+	// Old calibration: 200% of 80 = 161. New should be capped at 50.
+	contributions := make(map[string]int)
+	for i := 0; i < 300; i++ {
+		contributions[fmt.Sprintf("2025-%02d-%02d", (i/28)+1, (i%28)+1)] = 3 // typical days
+	}
+	contributions["2025-06-15"] = 80 // outlier day
+
+	got := CalibrateCommitsPerDay(contributions, "high")
+	if got > maxCommitsPerDay {
+		t.Errorf("expected capped at %d, got %d", maxCommitsPerDay, got)
+	}
+	if got < 5 {
+		t.Errorf("expected at least 5, got %d", got)
+	}
+}
+
+func TestCalibrateCommitsPerDay_PercentileBased(t *testing.T) {
+	// User with varied activity: most days 1-5, some 10-15, rare 50+
+	contributions := map[string]int{}
+	// 200 days with 1-5 commits
+	for i := 0; i < 200; i++ {
+		contributions[fmt.Sprintf("a-%d", i)] = (i % 5) + 1
+	}
+	// 50 days with 10-15
+	for i := 0; i < 50; i++ {
+		contributions[fmt.Sprintf("b-%d", i)] = 10 + (i % 6)
+	}
+	// 5 days with 50+
+	for i := 0; i < 5; i++ {
+		contributions[fmt.Sprintf("c-%d", i)] = 50 + i*10
+	}
+
+	high := CalibrateCommitsPerDay(contributions, "high")
+	medium := CalibrateCommitsPerDay(contributions, "medium")
+	low := CalibrateCommitsPerDay(contributions, "low")
+
+	// High should be significantly more than medium
+	if high <= medium {
+		t.Errorf("high (%d) should exceed medium (%d)", high, medium)
+	}
+	if medium <= low {
+		t.Errorf("medium (%d) should exceed low (%d)", medium, low)
+	}
+	// All should be capped
+	if high > maxCommitsPerDay {
+		t.Errorf("high (%d) exceeds cap (%d)", high, maxCommitsPerDay)
 	}
 }

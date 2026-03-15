@@ -44,7 +44,11 @@ Run with no arguments to start the interactive TUI mode.`,
 		cmd.Flags().Set("padding", fmt.Sprintf("%d", config.Padding))
 		cmd.Flags().Set("overflow", config.Overflow)
 		cmd.Flags().Set("output", config.Output)
+		cmd.Flags().Set("contrast", config.Contrast)
 		cmd.Flags().Set("preview", "false") // already previewed in TUI
+		if config.Username != "" {
+			cmd.Flags().Set("username", config.Username)
+		}
 
 		fmt.Fprintf(os.Stderr, "\nGenerating commits...\n")
 		return RunGenerate(cmd, []string{config.Message})

@@ -35,22 +35,18 @@ func shiftTabMsg() tea.Msg {
 	return tea.KeyMsg{Type: tea.KeyShiftTab}
 }
 
-// send dispatches a message to the model and returns the updated model.
-func send(m model, msg tea.Msg) (model, tea.Cmd) {
+func newTestModel() *model {
+	m := newModel()
+	return &m
+}
+
+func send(m *model, msg tea.Msg) (*model, tea.Cmd) {
 	result, cmd := m.Update(msg)
-	// handleEnter uses pointer receiver, so result can be *model or model
-	switch v := result.(type) {
-	case model:
-		return v, cmd
-	case *model:
-		return *v, cmd
-	default:
-		panic(fmt.Sprintf("unexpected model type: %T", result))
-	}
+	return result.(*model), cmd
 }
 
 func TestStepTransitions_HappyPath(t *testing.T) {
-	m := newModel()
+	m := newTestModel()
 
 	if m.step != stepMessage {
 		t.Fatalf("expected stepMessage, got %d", m.step)
@@ -80,11 +76,17 @@ func TestStepTransitions_HappyPath(t *testing.T) {
 		m, _ = send(m, keyMsg(string(ch)))
 	}
 	m, _ = send(m, enterMsg())
+	if m.step != stepUsername {
+		t.Fatalf("expected stepUsername, got %d", m.step)
+	}
+
+	// Step 4: skip username (press Enter)
+	m, _ = send(m, enterMsg())
 	if m.step != stepYear {
 		t.Fatalf("expected stepYear, got %d", m.step)
 	}
 
-	// Step 4: leave year empty (rolling window)
+	// Step 5: leave year empty (rolling window)
 	m, _ = send(m, enterMsg())
 	if m.step != stepAlign {
 		t.Fatalf("expected stepAlign, got %d", m.step)
@@ -93,13 +95,13 @@ func TestStepTransitions_HappyPath(t *testing.T) {
 		t.Fatalf("expected year 0 (rolling), got %d", m.year)
 	}
 
-	// Step 5: accept default alignment
+	// Step 6: accept default alignment
 	m, _ = send(m, enterMsg())
 	if m.step != stepPreview {
 		t.Fatalf("expected stepPreview, got %d", m.step)
 	}
 
-	// Step 6: preview -> confirm
+	// Step 7: preview -> confirm
 	m, _ = send(m, enterMsg())
 	if m.step != stepConfirm {
 		t.Fatalf("expected stepConfirm, got %d", m.step)
@@ -115,8 +117,171 @@ func TestStepTransitions_HappyPath(t *testing.T) {
 	}
 }
 
+func TestUsernameStep(t *testing.T) {
+	m := newTestModel()
+	m.step = stepUsername
+
+	// Type a username
+	for _, ch := range "coldter" {
+		m, _ = send(m, keyMsg(string(ch)))
+	}
+	if m.username != "coldter" {
+		t.Fatalf("expected username 'coldter', got %q", m.username)
+	}
+
+	// Enter advances to year
+	m, _ = send(m, enterMsg())
+	if m.step != stepYear {
+		t.Fatalf("expected stepYear after username, got %d", m.step)
+	}
+}
+
+func TestUsernameSkip(t *testing.T) {
+	m := newTestModel()
+	m.step = stepUsername
+
+	// Enter without typing skips
+	m, _ = send(m, enterMsg())
+	if m.step != stepYear {
+		t.Fatalf("expected stepYear, got %d", m.step)
+	}
+	if m.username != "" {
+		t.Fatalf("expected empty username, got %q", m.username)
+	}
+}
+
+func TestUsernameBackspace(t *testing.T) {
+	m := newTestModel()
+	m.step = stepUsername
+	m.username = "abc"
+
+	m, _ = send(m, backspaceMsg())
+	if m.username != "ab" {
+		t.Fatalf("expected 'ab' after backspace, got %q", m.username)
+	}
+}
+
+func TestUsernameBackNavigation(t *testing.T) {
+	m := newTestModel()
+	m.step = stepUsername
+
+	// Esc goes back to email
+	m, _ = send(m, escMsg())
+	if m.step != stepAuthorEmail {
+		t.Fatalf("expected stepAuthorEmail, got %d", m.step)
+	}
+}
+
+func TestYearBackGoesToUsername(t *testing.T) {
+	m := newTestModel()
+	m.step = stepYear
+
+	m, _ = send(m, escMsg())
+	if m.step != stepUsername {
+		t.Fatalf("expected stepUsername, got %d", m.step)
+	}
+}
+
+func TestContributionsFetchedMessage(t *testing.T) {
+	m := newTestModel()
+	m.step = stepPreview
+	m.fetching = true
+	m.message = "HI"
+	m.updatePreview()
+
+	// Simulate fetch error
+	m, _ = send(m, contributionsFetched{err: fmt.Errorf("network error")})
+	if m.fetching {
+		t.Fatal("expected fetching to be false")
+	}
+	if m.fetchErr == nil {
+		t.Fatal("expected fetchErr to be set")
+	}
+	if m.hasOverlay {
+		t.Fatal("expected hasOverlay to be false on error")
+	}
+}
+
+func TestAlignWithUsernameTriggersFetch(t *testing.T) {
+	m := newTestModel()
+	m.step = stepAlign
+	m.message = "HI"
+	m.username = "testuser"
+
+	m, cmd := send(m, enterMsg())
+	if m.step != stepPreview {
+		t.Fatalf("expected stepPreview, got %d", m.step)
+	}
+	if !m.fetching {
+		t.Fatal("expected fetching to be true when username is set")
+	}
+	if cmd == nil {
+		t.Fatal("expected fetch command to be returned")
+	}
+}
+
+func TestAlignWithoutUsernameNoFetch(t *testing.T) {
+	m := newTestModel()
+	m.step = stepAlign
+	m.message = "HI"
+
+	m, cmd := send(m, enterMsg())
+	if m.step != stepPreview {
+		t.Fatalf("expected stepPreview, got %d", m.step)
+	}
+	if m.fetching {
+		t.Fatal("expected fetching to be false when no username")
+	}
+	if cmd != nil {
+		t.Fatal("expected no command when no username")
+	}
+}
+
+func TestPreviewEnterWhileFetchingBlocked(t *testing.T) {
+	m := newTestModel()
+	m.step = stepPreview
+	m.fetching = true
+	m.message = "HI"
+
+	// Pressing Enter while fetching should NOT advance
+	m, _ = send(m, enterMsg())
+	if m.step != stepPreview {
+		t.Fatalf("expected to stay on stepPreview while fetching, got %d", m.step)
+	}
+}
+
+func TestStaleFetchResultIgnored(t *testing.T) {
+	m := newTestModel()
+	m.step = stepAlign // user navigated back
+	m.fetching = false // cleared by clearOverlay
+
+	// Stale fetch arrives — should be ignored
+	m, _ = send(m, contributionsFetched{data: []byte("test")})
+	if m.hasOverlay {
+		t.Fatal("expected stale fetch result to be ignored")
+	}
+}
+
+func TestPreviewBackClearsOverlay(t *testing.T) {
+	m := newTestModel()
+	m.step = stepPreview
+	m.hasOverlay = true
+	m.fetching = true
+
+	m, _ = send(m, escMsg())
+	if m.step != stepAlign {
+		t.Fatalf("expected stepAlign, got %d", m.step)
+	}
+	if m.hasOverlay {
+		t.Fatal("expected overlay to be cleared on back")
+	}
+	if m.fetching {
+		t.Fatal("expected fetching to be cleared on back")
+	}
+}
+
 func TestEmptyMessageRejected(t *testing.T) {
-	m := newModel()
+	m := newTestModel()
 	m, _ = send(m, enterMsg())
 	if m.step != stepMessage {
 		t.Fatal("expected to stay on stepMessage with empty input")
@@ -127,7 +292,7 @@ func TestEmptyMessageRejected(t *testing.T) {
 }
 
 func TestEmptyAuthorNameRejected(t *testing.T) {
-	m := newModel()
+	m := newTestModel()
 	m.message = "HI"
 	m.step = stepAuthorName
 	m, _ = send(m, enterMsg())
@@ -139,8 +304,29 @@ func TestEmptyAuthorNameRejected(t *testing.T) {
 	}
 }
 
+func TestUnsupportedCharRejected(t *testing.T) {
+	m := newTestModel()
+	// @ is not supported by the font
+	m, _ = send(m, keyMsg("@"))
+	if m.message != "" {
+		t.Fatalf("expected empty message after unsupported char, got %q", m.message)
+	}
+	if m.err == nil {
+		t.Fatal("expected error for unsupported character")
+	}
+
+	// A is supported
+	m, _ = send(m, keyMsg("A"))
+	if m.message != "A" {
+		t.Fatalf("expected message 'A', got %q", m.message)
+	}
+	if m.err != nil {
+		t.Fatalf("unexpected error after valid char: %v", m.err)
+	}
+}
+
 func TestEmptyAuthorEmailRejected(t *testing.T) {
-	m := newModel()
+	m := newTestModel()
 	m.message = "HI"
 	m.authorName = "User"
 	m.step = stepAuthorEmail
@@ -154,7 +340,7 @@ func TestEmptyAuthorEmailRejected(t *testing.T) {
 }
 
 func TestYearInput(t *testing.T) {
-	m := newModel()
+	m := newTestModel()
 	m.step = stepYear
 
 	for _, ch := range "2025" {
@@ -170,7 +356,6 @@ func TestYearInput(t *testing.T) {
 		t.Fatalf("expected yearInput still '2025', got %q", m.yearInput)
 	}
 
-	// Enter should parse year
 	m, _ = send(m, enterMsg())
 	if m.year != 2025 {
 		t.Fatalf("expected year 2025, got %d", m.year)
@@ -178,7 +363,7 @@ func TestYearInput(t *testing.T) {
 }
 
 func TestEscGoesBack(t *testing.T) {
-	m := newModel()
+	m := newTestModel()
 	m.message = "HI"
 	m.step = stepAuthorName
 	m, _ = send(m, escMsg())
@@ -188,7 +373,7 @@ func TestEscGoesBack(t *testing.T) {
 }
 
 func TestCtrlCQuits(t *testing.T) {
-	m := newModel()
+	m := newTestModel()
 	m, cmd := send(m, ctrlCMsg())
 	if !m.quitting {
 		t.Fatal("expected quitting to be true")
@@ -199,7 +384,7 @@ func TestCtrlCQuits(t *testing.T) {
 }
 
 func TestQTypesInMessageStep(t *testing.T) {
-	m := newModel()
+	m := newTestModel()
 	m, _ = send(m, keyMsg("q"))
 	if m.message != "q" {
 		t.Fatalf("expected message 'q', got %q", m.message)
@@ -210,7 +395,7 @@ func TestQTypesInMessageStep(t *testing.T) {
 }
 
 func TestTabCyclesAlignment(t *testing.T) {
-	m := newModel()
+	m := newTestModel()
 	m.step = stepAlign
 	if m.cursor != 0 {
 		t.Fatal("expected cursor to start at 0")
@@ -227,8 +412,23 @@ func TestTabCyclesAlignment(t *testing.T) {
 	}
 }
 
+func TestArrowKeysCycleAlignment(t *testing.T) {
+	m := newTestModel()
+	m.step = stepAlign
+
+	m, _ = send(m, tea.KeyMsg{Type: tea.KeyDown})
+	if m.cursor != 1 {
+		t.Fatalf("expected cursor 1 after down arrow, got %d", m.cursor)
+	}
+
+	m, _ = send(m, tea.KeyMsg{Type: tea.KeyUp})
+	if m.cursor != 0 {
+		t.Fatalf("expected cursor 0 after up arrow, got %d", m.cursor)
+	}
+}
+
 func TestBackspaceRemovesRune(t *testing.T) {
-	m := newModel()
+	m := newTestModel()
 	m.message = "AB"
 	m, _ = send(m, backspaceMsg())
 	if m.message != "A" {
@@ -237,10 +437,11 @@ func TestBackspaceRemovesRune(t *testing.T) {
 }
 
 func TestGetConfig(t *testing.T) {
-	m := newModel()
+	m := newTestModel()
 	m.message = "HELLO"
 	m.authorName = "User"
 	m.authorEmail = "u@x.com"
+	m.username = "testuser"
 	m.year = 2025
 	m.align = "center"
 	m.confirmed = true
@@ -255,6 +456,9 @@ func TestGetConfig(t *testing.T) {
 	if cfg.AuthorEmail != "u@x.com" {
 		t.Errorf("AuthorEmail: got %q", cfg.AuthorEmail)
 	}
+	if cfg.Username != "testuser" {
+		t.Errorf("Username: got %q", cfg.Username)
+	}
 	if cfg.Year != 2025 {
 		t.Errorf("Year: got %d", cfg.Year)
 	}
@@ -267,14 +471,14 @@ func TestGetConfig(t *testing.T) {
 }
 
 func TestViewRendersWithoutPanic(t *testing.T) {
-	// Verify View() doesn't panic for any step
-	steps := []step{stepMessage, stepAuthorName, stepAuthorEmail, stepYear, stepAlign, stepPreview, stepConfirm}
+	steps := []step{stepMessage, stepAuthorName, stepAuthorEmail, stepUsername, stepYear, stepAlign, stepPreview, stepConfirm}
 	for _, s := range steps {
-		m := newModel()
+		m := newTestModel()
 		m.step = s
 		m.message = "HI"
 		m.authorName = "User"
 		m.authorEmail = "u@x.com"
+		m.username = "testuser"
 		out := m.View()
 		if out == "" {
 			t.Errorf("View() returned empty for step %d", s)

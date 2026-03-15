@@ -4,6 +4,7 @@ package cmd
 import (
 	"fmt"
 	"os"
+	"time"
 
 	gitpkg "github.com/coldter/commit-canvas/internal/git"
 	"github.com/spf13/cobra"
@@ -60,12 +61,16 @@ func runClear(cmd *cobra.Command, args []string) error {
 		if err := gitpkg.AddRemote(output, remote); err != nil {
 			return fmt.Errorf("adding remote: %w", err)
 		}
+		commitDate := state.CreatedAt
+		if commitDate.IsZero() {
+			commitDate = time.Now().UTC()
+		}
 		if err := gitpkg.CreateBackdatedCommit(output,
-			state.CreatedAt, "commit-canvas", "noreply@github.com", "clear"); err != nil {
+			commitDate, "commit-canvas", "noreply@github.com", "clear"); err != nil {
 			return fmt.Errorf("creating empty commit: %w", err)
 		}
 		if err := gitpkg.RenameBranch(output, "main"); err != nil {
-			// ignore
+			return fmt.Errorf("renaming branch to main: %w", err)
 		}
 		if err := gitpkg.Push(output, true); err != nil {
 			return fmt.Errorf("force-pushing: %w", err)

@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/coldter/commit-canvas/internal/github"
 	"github.com/coldter/commit-canvas/internal/grid"
 	"github.com/coldter/commit-canvas/internal/preview"
 )
@@ -33,16 +35,23 @@ const (
 	stepMessage step = iota
 	stepAuthorName
 	stepAuthorEmail
+	stepUsername
 	stepYear
 	stepAlign
 	stepPreview
 	stepConfirm
 )
 
+// contributionsFetched is a Bubble Tea message returned by the async fetch command.
+type contributionsFetched struct {
+	data []byte
+	err  error
+}
+
 type model struct {
 	step        step
 	message     string
-	yearInput   string // raw text input for year
+	yearInput   string
 	year        int
 	align       string
 	padding     int
@@ -57,6 +66,15 @@ type model struct {
 	quitting    bool
 	err         error
 	previewGrid grid.Grid
+
+	// Overlay preview state (populated when username is provided)
+	fetching    bool
+	fetchErr    error
+	fetchedData []byte
+	baseGrid    grid.IntensityGrid
+	overlayGrid grid.IntensityGrid
+	hasOverlay  bool
+	conflicts   int
 }
 
 var (
@@ -80,12 +98,26 @@ func newModel() model {
 	}
 }
 
-func (m model) Init() tea.Cmd {
+func (m *model) Init() tea.Cmd {
 	return nil
 }
 
-func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case contributionsFetched:
+		// Ignore stale results if user navigated away from preview
+		if !m.fetching {
+			return m, nil
+		}
+		m.fetching = false
+		if msg.err != nil {
+			m.fetchErr = msg.err
+		} else {
+			m.fetchedData = msg.data
+			m.computeOverlay()
+		}
+		return m, nil
+
 	case tea.KeyMsg:
 		switch msg.String() {
 		case "ctrl+c":
@@ -97,13 +129,13 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.handleEnter()
 		case "backspace":
 			m.handleBackspace()
-		case "tab":
+		case "tab", "down":
 			if m.step == stepAlign {
 				m.cursor = (m.cursor + 1) % 3
 			}
-		case "shift+tab":
+		case "shift+tab", "up":
 			if m.step == stepAlign {
-				m.cursor = (m.cursor + 2) % 3 // wrap backwards
+				m.cursor = (m.cursor + 2) % 3
 			}
 		default:
 			m.handleTyping(msg.String())
@@ -116,18 +148,25 @@ func (m *model) handleTyping(key string) {
 	if len(key) != 1 {
 		return
 	}
+	if key < " " || key > "~" {
+		return
+	}
 	switch m.step {
 	case stepMessage:
-		if key == "q" || (key >= " " && key <= "~") {
-			m.message += key
-			m.updatePreview()
+		if !grid.IsUpperOrSupported(rune(key[0])) {
+			m.err = fmt.Errorf("'%s' not supported — use A-Z 0-9 space - . !", key)
+			return
 		}
+		m.err = nil
+		m.message += key
+		m.updatePreview()
 	case stepAuthorName:
 		m.authorName += key
 	case stepAuthorEmail:
 		m.authorEmail += key
+	case stepUsername:
+		m.username += key
 	case stepYear:
-		// Only accept digits
 		if key >= "0" && key <= "9" {
 			m.yearInput += key
 		}
@@ -144,11 +183,18 @@ func (m *model) handleBackspace() {
 		}
 	case stepAuthorName:
 		if len(m.authorName) > 0 {
-			m.authorName = m.authorName[:len(m.authorName)-1]
+			runes := []rune(m.authorName)
+			m.authorName = string(runes[:len(runes)-1])
 		}
 	case stepAuthorEmail:
 		if len(m.authorEmail) > 0 {
-			m.authorEmail = m.authorEmail[:len(m.authorEmail)-1]
+			runes := []rune(m.authorEmail)
+			m.authorEmail = string(runes[:len(runes)-1])
+		}
+	case stepUsername:
+		if len(m.username) > 0 {
+			runes := []rune(m.username)
+			m.username = string(runes[:len(runes)-1])
 		}
 	case stepYear:
 		if len(m.yearInput) > 0 {
@@ -157,31 +203,43 @@ func (m *model) handleBackspace() {
 	}
 }
 
-func (m *model) handleBack() (tea.Model, tea.Cmd) {
+func (m *model) handleBack() (*model, tea.Cmd) {
 	m.err = nil
 	switch m.step {
 	case stepMessage:
-		// Can't go back from first step — quit instead
 		m.quitting = true
 		return m, tea.Quit
 	case stepAuthorName:
 		m.step = stepMessage
 	case stepAuthorEmail:
 		m.step = stepAuthorName
-	case stepYear:
+	case stepUsername:
 		m.step = stepAuthorEmail
+	case stepYear:
+		m.step = stepUsername
 	case stepAlign:
 		m.step = stepYear
 		m.cursor = 0
 	case stepPreview:
 		m.step = stepAlign
+		m.clearOverlay()
 	case stepConfirm:
 		m.step = stepPreview
 	}
 	return m, nil
 }
 
-func (m *model) handleEnter() (tea.Model, tea.Cmd) {
+func (m *model) clearOverlay() {
+	m.fetching = false
+	m.fetchErr = nil
+	m.fetchedData = nil
+	m.hasOverlay = false
+	m.conflicts = 0
+	m.baseGrid = grid.IntensityGrid{}
+	m.overlayGrid = grid.IntensityGrid{}
+}
+
+func (m *model) handleEnter() (*model, tea.Cmd) {
 	m.err = nil
 	switch m.step {
 	case stepMessage:
@@ -201,10 +259,12 @@ func (m *model) handleEnter() (tea.Model, tea.Cmd) {
 			m.err = fmt.Errorf("author email is required")
 			return m, nil
 		}
+		m.step = stepUsername
+	case stepUsername:
 		m.step = stepYear
 	case stepYear:
 		if m.yearInput == "" {
-			m.year = 0 // rolling window
+			m.year = 0
 		} else {
 			y, err := strconv.Atoi(m.yearInput)
 			if err != nil || y < 2000 || y > 2100 {
@@ -219,13 +279,62 @@ func (m *model) handleEnter() (tea.Model, tea.Cmd) {
 		m.align = aligns[m.cursor]
 		m.updatePreview()
 		m.step = stepPreview
+		if m.username != "" {
+			m.clearOverlay()
+			m.fetching = true
+			return m, fetchContributionsCmd(m.username, m.year)
+		}
 	case stepPreview:
+		if m.fetching {
+			return m, nil // wait for fetch to complete
+		}
 		m.step = stepConfirm
 	case stepConfirm:
 		m.confirmed = true
 		return m, tea.Quit
 	}
 	return m, nil
+}
+
+func fetchContributionsCmd(username string, year int) tea.Cmd {
+	return func() tea.Msg {
+		var data []byte
+		var err error
+		if year == 0 {
+			data, err = github.FetchDefaultContributions(username)
+		} else {
+			data, err = github.FetchContributions(username, year)
+		}
+		return contributionsFetched{data: data, err: err}
+	}
+}
+
+func (m *model) computeOverlay() {
+	if m.fetchedData == nil {
+		return
+	}
+	startDate := m.startDate()
+	levels := github.ParseContributionLevels(m.fetchedData)
+	m.baseGrid = grid.IntensityGrid{}
+	for col := 0; col < grid.GridColumns(); col++ {
+		for row := 0; row < grid.GridRows(); row++ {
+			date := grid.CellToDate(startDate, col, row)
+			dateStr := date.Format("2006-01-02")
+			if level, ok := levels[dateStr]; ok {
+				m.baseGrid[row][col] = level
+			}
+		}
+	}
+	m.overlayGrid = preview.OverlayMessageOnGrid(m.baseGrid, m.previewGrid)
+	m.conflicts = 0
+	for row := 0; row < grid.GridRows(); row++ {
+		for col := 0; col < grid.GridColumns(); col++ {
+			if m.previewGrid[row][col] && m.baseGrid[row][col] > 0 {
+				m.conflicts++
+			}
+		}
+	}
+	m.hasOverlay = true
 }
 
 func (m *model) updatePreview() {
@@ -244,14 +353,21 @@ func (m *model) updatePreview() {
 	}
 }
 
-func (m model) yearDisplay() string {
+func (m *model) yearDisplay() string {
 	if m.year == 0 {
 		return "Last year (rolling window)"
 	}
 	return fmt.Sprintf("%d", m.year)
 }
 
-func (m model) View() string {
+func (m *model) startDate() time.Time {
+	if m.year == 0 {
+		return grid.RollingStartDate()
+	}
+	return grid.YearStartDate(m.year)
+}
+
+func (m *model) View() string {
 	if m.quitting {
 		return "Cancelled.\n"
 	}
@@ -262,7 +378,7 @@ func (m model) View() string {
 	switch m.step {
 	case stepMessage:
 		maxChars := grid.MaxCharsPerYear(m.padding)
-		sb.WriteString(labelStyle.Render("  Step 1/6 — Enter your message") + "\n")
+		sb.WriteString(labelStyle.Render("  Step 1/7 — Enter your message") + "\n")
 		sb.WriteString(dimStyle.Render(fmt.Sprintf("  A-Z 0-9 space - . !  (max %d characters)", maxChars)) + "\n\n")
 		sb.WriteString(activeStyle.Render(fmt.Sprintf("  > %s", m.message)) + "█")
 		charCount := len([]rune(strings.ToUpper(m.message)))
@@ -284,7 +400,7 @@ func (m model) View() string {
 
 	case stepAuthorName:
 		m.viewSummaryLine(&sb, "Message", m.message)
-		sb.WriteString(labelStyle.Render("  Step 2/6 — Git author name") + "\n\n")
+		sb.WriteString(labelStyle.Render("  Step 2/7 — Git author name") + "\n\n")
 		sb.WriteString(activeStyle.Render(fmt.Sprintf("  > %s", m.authorName)) + "█\n")
 		if m.err != nil {
 			sb.WriteString(errorStyle.Render(fmt.Sprintf("  %v", m.err)) + "\n")
@@ -293,22 +409,36 @@ func (m model) View() string {
 	case stepAuthorEmail:
 		m.viewSummaryLine(&sb, "Message", m.message)
 		m.viewSummaryLine(&sb, "Author", m.authorName)
-		sb.WriteString(labelStyle.Render("  Step 3/6 — Git author email") + "\n\n")
+		sb.WriteString(labelStyle.Render("  Step 3/7 — Git author email") + "\n\n")
 		sb.WriteString(activeStyle.Render(fmt.Sprintf("  > %s", m.authorEmail)) + "█\n")
 		if m.err != nil {
 			sb.WriteString(errorStyle.Render(fmt.Sprintf("  %v", m.err)) + "\n")
 		}
 
+	case stepUsername:
+		m.viewSummaryLine(&sb, "Message", m.message)
+		m.viewSummaryLine(&sb, "Author", fmt.Sprintf("%s <%s>", m.authorName, m.authorEmail))
+		sb.WriteString(labelStyle.Render("  Step 4/7 — GitHub username") + "\n")
+		sb.WriteString(dimStyle.Render("  Optional — enables contrast auto-calibration and overlay preview") + "\n\n")
+		if m.username == "" {
+			sb.WriteString(activeStyle.Render("  > ") + dimStyle.Render("press Enter to skip") + "█\n")
+		} else {
+			sb.WriteString(activeStyle.Render(fmt.Sprintf("  > %s", m.username)) + "█\n")
+		}
+
 	case stepYear:
 		m.viewSummaryLine(&sb, "Message", m.message)
 		m.viewSummaryLine(&sb, "Author", fmt.Sprintf("%s <%s>", m.authorName, m.authorEmail))
-		sb.WriteString(labelStyle.Render("  Step 4/6 — Target year") + "\n")
-		sb.WriteString(dimStyle.Render("  Leave empty for rolling window (GitHub default), or type a year") + "\n\n")
-		display := m.yearInput
-		if display == "" {
-			display = dimStyle.Render("rolling window")
+		if m.username != "" {
+			m.viewSummaryLine(&sb, "Username", m.username)
 		}
-		sb.WriteString(activeStyle.Render(fmt.Sprintf("  > %s", display)) + "█\n")
+		sb.WriteString(labelStyle.Render("  Step 5/7 — Target year") + "\n")
+		sb.WriteString(dimStyle.Render("  Leave empty for rolling window (GitHub default), or type a year") + "\n\n")
+		if m.yearInput == "" {
+			sb.WriteString(activeStyle.Render("  > ") + dimStyle.Render("rolling window") + "█\n")
+		} else {
+			sb.WriteString(activeStyle.Render(fmt.Sprintf("  > %s", m.yearInput)) + "█\n")
+		}
 		if m.err != nil {
 			sb.WriteString(errorStyle.Render(fmt.Sprintf("  %v", m.err)) + "\n")
 		}
@@ -316,13 +446,16 @@ func (m model) View() string {
 	case stepAlign:
 		m.viewSummaryLine(&sb, "Message", m.message)
 		m.viewSummaryLine(&sb, "Author", fmt.Sprintf("%s <%s>", m.authorName, m.authorEmail))
+		if m.username != "" {
+			m.viewSummaryLine(&sb, "Username", m.username)
+		}
 		m.viewSummaryLine(&sb, "Year", m.yearDisplay())
-		sb.WriteString(labelStyle.Render("  Step 5/6 — Message alignment") + "\n")
-		sb.WriteString(dimStyle.Render("  Tab to cycle, Enter to select") + "\n\n")
+		sb.WriteString(labelStyle.Render("  Step 6/7 — Message alignment") + "\n")
+		sb.WriteString(dimStyle.Render("  ↑↓ or Tab to cycle, Enter to select") + "\n\n")
 		aligns := []string{"left", "center", "right"}
 		for i, a := range aligns {
 			if i == m.cursor {
-				sb.WriteString(activeStyle.Render(fmt.Sprintf("  > %s", a)) + "\n")
+				sb.WriteString(activeStyle.Render(fmt.Sprintf("  › %s", a)) + "\n")
 			} else {
 				sb.WriteString(fmt.Sprintf("    %s\n", a))
 			}
@@ -331,20 +464,50 @@ func (m model) View() string {
 	case stepPreview:
 		m.viewSummaryLine(&sb, "Message", m.message)
 		m.viewSummaryLine(&sb, "Author", fmt.Sprintf("%s <%s>", m.authorName, m.authorEmail))
+		if m.username != "" {
+			m.viewSummaryLine(&sb, "Username", m.username)
+		}
 		m.viewSummaryLine(&sb, "Year", m.yearDisplay())
 		m.viewSummaryLine(&sb, "Align", m.align)
-		sb.WriteString("\n" + labelStyle.Render("  Step 6/6 — Preview") + "\n\n")
-		sb.WriteString(preview.RenderASCII(m.previewGrid))
-		sb.WriteString("\n" + labelStyle.Render("  Press Enter to continue to confirmation") + "\n")
+		sb.WriteString("\n" + labelStyle.Render("  Step 7/7 — Preview") + "\n")
+
+		if m.fetching {
+			sb.WriteString("\n" + dimStyle.Render("  Fetching contribution data for "+m.username+"...") + "\n")
+		} else if m.hasOverlay {
+			startDate := m.startDate()
+			sb.WriteString("\n" + labelStyle.Render("  Current activity:") + "\n")
+			sb.WriteString(preview.RenderIntensity(m.baseGrid, startDate))
+			sb.WriteString("\n" + labelStyle.Render("  After adding message:") + "\n")
+			sb.WriteString(preview.RenderIntensity(m.overlayGrid, startDate))
+			if m.conflicts > 0 {
+				sb.WriteString(dimStyle.Render(fmt.Sprintf("\n  %d cells overlap with existing activity", m.conflicts)) + "\n")
+			}
+		} else {
+			if m.fetchErr != nil {
+				sb.WriteString("\n" + errorStyle.Render(fmt.Sprintf("  Could not fetch data: %v", m.fetchErr)) + "\n\n")
+			} else {
+				sb.WriteString("\n")
+			}
+			sb.WriteString(preview.RenderASCII(m.previewGrid))
+		}
+		sb.WriteString("\n" + labelStyle.Render("  Press Enter to continue") + "\n")
 
 	case stepConfirm:
 		sb.WriteString(successStyle.Render("  Ready to generate!") + "\n\n")
 		m.viewSummaryLine(&sb, "Message", m.message)
 		m.viewSummaryLine(&sb, "Author", fmt.Sprintf("%s <%s>", m.authorName, m.authorEmail))
+		if m.username != "" {
+			m.viewSummaryLine(&sb, "Username", m.username)
+		}
 		m.viewSummaryLine(&sb, "Year", m.yearDisplay())
 		m.viewSummaryLine(&sb, "Align", m.align)
 		m.viewSummaryLine(&sb, "Output", m.output)
-		sb.WriteString("\n" + preview.RenderASCII(m.previewGrid))
+		sb.WriteString("\n")
+		if m.hasOverlay {
+			sb.WriteString(preview.RenderIntensity(m.overlayGrid, m.startDate()))
+		} else {
+			sb.WriteString(preview.RenderASCII(m.previewGrid))
+		}
 		sb.WriteString("\n" + successStyle.Render("  Press Enter to generate commits") + "\n")
 	}
 
@@ -352,12 +515,12 @@ func (m model) View() string {
 	return sb.String()
 }
 
-func (m model) viewSummaryLine(sb *strings.Builder, label, value string) {
-	sb.WriteString(fmt.Sprintf("  %s %s\n", dimStyle.Render(label+":"), value))
+func (m *model) viewSummaryLine(sb *strings.Builder, label, value string) {
+	fmt.Fprintf(sb, "  %s %s\n", dimStyle.Render(label+":"), value)
 }
 
 // GetConfig returns the final configuration from the TUI session.
-func (m model) GetConfig() Config {
+func (m *model) GetConfig() Config {
 	return Config{
 		Message:     m.message,
 		Year:        m.year,
@@ -376,12 +539,12 @@ func (m model) GetConfig() Config {
 // Run starts the TUI application and returns the final config.
 func Run() (Config, error) {
 	m := newModel()
-	p := tea.NewProgram(m)
+	p := tea.NewProgram(&m)
 	finalModel, err := p.Run()
 	if err != nil {
 		return Config{}, fmt.Errorf("running TUI: %w", err)
 	}
-	fm, ok := finalModel.(model)
+	fm, ok := finalModel.(*model)
 	if !ok {
 		return Config{}, fmt.Errorf("unexpected model type from TUI")
 	}

@@ -4,6 +4,7 @@ package cmd
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"time"
 
 	gitpkg "github.com/coldter/commit-canvas/internal/git"
@@ -55,6 +56,11 @@ func RunGenerate(cmd *cobra.Command, args []string) error {
 	push, _ := cmd.Flags().GetBool("push")
 	remote, _ := cmd.Flags().GetString("remote")
 
+	// Validate year on CLI path (TUI already validates 2000-2100)
+	if year != 0 && (year < 2000 || year > 2100) {
+		return fmt.Errorf("--year must be between 2000 and 2100 (got %d), or 0 for rolling window", year)
+	}
+
 	align, err := grid.ParseAlignment(alignStr)
 	if err != nil {
 		return err
@@ -73,7 +79,22 @@ func RunGenerate(cmd *cobra.Command, args []string) error {
 		startDate = grid.YearStartDate(year)
 	}
 
-	// Check output directory
+	// Resolve output path and check safety
+	absOutput, _ := filepath.Abs(output)
+	if err := validateOutputPath(output); err != nil {
+		return err
+	}
+
+	// Warn if running inside an existing git repo
+	cwd, _ := os.Getwd()
+	if gitpkg.IsInsideWorkTree(cwd) {
+		fmt.Fprintf(os.Stderr, "Note: You are inside a git repo. Commits will be in a separate repo at %s\n", absOutput)
+	}
+
+	// Check output directory conflicts
+	if gitpkg.HasExistingGitRepo(output) {
+		return fmt.Errorf("output directory %q already contains a git repo; use a different path to avoid corruption", output)
+	}
 	if gitpkg.HasState(output) {
 		return fmt.Errorf("output directory %q already has a commit-canvas repo; use 'update' command instead", output)
 	}
@@ -160,52 +181,61 @@ func RunGenerate(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("--name and --email are required (or set git config user.name and user.email)")
 	}
 
-	// Initialize repo
-	fmt.Printf("Creating repository at %s...\n", output)
-	if err := gitpkg.InitRepo(output); err != nil {
-		return fmt.Errorf("initializing repo: %w", err)
-	}
-
-	// Generate commits — skip future dates
+	// Build commit list — skip future dates and out-of-year dates
 	activeCells := g.ActiveCells()
-	commitCount := 0
+	var commits []gitpkg.CommitRequest
 	skipped := 0
 	for _, cell := range activeCells {
 		col, row := cell[0], cell[1]
 		date := grid.CellToDate(startDate, col, row)
 
-		// Skip future dates
 		if date.After(today) {
 			skipped++
 			continue
 		}
-		// In year mode, skip dates outside the target year
 		if year > 0 && !grid.DateInYear(date, year) {
 			continue
 		}
 
 		for i := 0; i < commitsPerDay; i++ {
 			commitDate := date.Add(time.Duration(i) * time.Minute)
-			msg := fmt.Sprintf("activity: %s (%d/%d)", date.Format("2006-01-02"), i+1, commitsPerDay)
-			if err := gitpkg.CreateBackdatedCommit(output, commitDate, authorName, authorEmail, msg); err != nil {
-				return fmt.Errorf("creating commit for %s: %w", date.Format("2006-01-02"), err)
-			}
-			commitCount++
+			commits = append(commits, gitpkg.CommitRequest{
+				Date:    commitDate,
+				Name:    authorName,
+				Email:   authorEmail,
+				Message: fmt.Sprintf("activity: %s (%d/%d)", date.Format("2006-01-02"), i+1, commitsPerDay),
+			})
 		}
 	}
 
-	if commitCount == 0 {
-		// Clean up the empty repo
+	if len(commits) == 0 {
+		return fmt.Errorf("no commits to generate — all %d active cells fall after today's date; try --year with a past year or use --align to shift the message", len(activeCells))
+	}
+
+	fmt.Printf("Generating %d commits (%d cells × %d commits/day)...\n", len(commits), len(commits)/commitsPerDay, commitsPerDay)
+
+	// Initialize repo
+	if err := gitpkg.InitRepo(output); err != nil {
+		return fmt.Errorf("initializing repo: %w", err)
+	}
+
+	// Create all commits using fast plumbing commands
+	lastPercent := -1
+	err = gitpkg.CreateCommitChain(output, commits, func(current, total int) {
+		pct := current * 100 / total
+		if pct/5 > lastPercent/5 {
+			lastPercent = pct
+			fmt.Printf("\r  Progress: %d/%d commits (%d%%)", current, total, pct)
+		}
+	})
+	if err != nil {
+		// Clean up on failure
 		os.RemoveAll(output)
-		return fmt.Errorf("no commits generated — all %d active cells fall after today's date; try --year with a past year or use --align to shift the message", len(activeCells))
+		return fmt.Errorf("generating commits: %w", err)
 	}
+	fmt.Printf("\r  Progress: %d/%d commits (100%%)\n", len(commits), len(commits))
 
-	// Rename branch to main after first commit
-	if err := gitpkg.RenameBranch(output, "main"); err != nil {
-		fmt.Fprintf(os.Stderr, "Warning: could not rename branch to main: %v\n", err)
-	}
-
-	// Save state
+	// Save state and commit it into the repo
 	if err := gitpkg.SaveState(output, gitpkg.State{
 		Message:       message,
 		Year:          year,
@@ -216,7 +246,7 @@ func RunGenerate(cmd *cobra.Command, args []string) error {
 		fmt.Fprintf(os.Stderr, "Warning: could not save state: %v\n", err)
 	}
 
-	fmt.Printf("Done! Generated %d commits in %s\n", commitCount, output)
+	fmt.Printf("Done! Generated %d commits in %s\n", len(commits), output)
 	if skipped > 0 {
 		fmt.Printf("Skipped %d cells that fall after today's date\n", skipped)
 	}
