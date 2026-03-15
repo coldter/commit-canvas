@@ -154,7 +154,7 @@ func (m *model) handleTyping(key string) {
 	switch m.step {
 	case stepMessage:
 		if !grid.IsUpperOrSupported(rune(key[0])) {
-			m.err = fmt.Errorf("'%s' not supported — use A-Z 0-9 space - . !", key)
+			m.err = fmt.Errorf("'%s' not supported — use A-Z 0-9 space - . ", key)
 			return
 		}
 		m.err = nil
@@ -457,7 +457,7 @@ func (m *model) View() string {
 			if i == m.cursor {
 				sb.WriteString(activeStyle.Render(fmt.Sprintf("  › %s", a)) + "\n")
 			} else {
-				sb.WriteString(fmt.Sprintf("    %s\n", a))
+				fmt.Fprintf(&sb, "    %s\n", a)
 			}
 		}
 
@@ -471,9 +471,10 @@ func (m *model) View() string {
 		m.viewSummaryLine(&sb, "Align", m.align)
 		sb.WriteString("\n" + labelStyle.Render("  Step 7/7 — Preview") + "\n")
 
-		if m.fetching {
+		switch {
+		case m.fetching:
 			sb.WriteString("\n" + dimStyle.Render("  Fetching contribution data for "+m.username+"...") + "\n")
-		} else if m.hasOverlay {
+		case m.hasOverlay:
 			startDate := m.startDate()
 			sb.WriteString("\n" + labelStyle.Render("  Current activity:") + "\n")
 			sb.WriteString(preview.RenderIntensity(m.baseGrid, startDate))
@@ -482,7 +483,7 @@ func (m *model) View() string {
 			if m.conflicts > 0 {
 				sb.WriteString(dimStyle.Render(fmt.Sprintf("\n  %d cells overlap with existing activity", m.conflicts)) + "\n")
 			}
-		} else {
+		default:
 			if m.fetchErr != nil {
 				sb.WriteString("\n" + errorStyle.Render(fmt.Sprintf("  Could not fetch data: %v", m.fetchErr)) + "\n\n")
 			} else {

@@ -42,7 +42,8 @@ func newTestModel() *model {
 
 func send(m *model, msg tea.Msg) (*model, tea.Cmd) {
 	result, cmd := m.Update(msg)
-	return result.(*model), cmd
+	rm, _ := result.(*model)
+	return rm, cmd
 }
 
 func TestStepTransitions_HappyPath(t *testing.T) {

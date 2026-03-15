@@ -35,7 +35,7 @@ func fetchURL(url string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("fetching contributions: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("GitHub returned status %d (profile may be private)", resp.StatusCode)

@@ -230,7 +230,7 @@ func RunGenerate(cmd *cobra.Command, args []string) error {
 	})
 	if err != nil {
 		// Clean up on failure
-		os.RemoveAll(output)
+		_ = os.RemoveAll(output)
 		return fmt.Errorf("generating commits: %w", err)
 	}
 	fmt.Printf("\r  Progress: %d/%d commits (100%%)\n", len(commits), len(commits))

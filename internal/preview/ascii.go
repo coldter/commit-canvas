@@ -36,7 +36,7 @@ func RenderASCII(g grid.Grid) string {
 // RenderASCIIWithHeader renders a boolean grid with a header.
 func RenderASCIIWithHeader(g grid.Grid, message string, year int) string {
 	var sb strings.Builder
-	sb.WriteString(fmt.Sprintf("\n  Preview: %q on %d contribution graph\n\n", message, year))
+	fmt.Fprintf(&sb, "\n  Preview: %q on %d contribution graph\n\n", message, year)
 	sb.WriteString(RenderASCII(g))
 	sb.WriteString("\n")
 	return sb.String()
@@ -139,9 +139,9 @@ func RenderIntensity(g grid.IntensityGrid, startDate time.Time) string {
 // RenderIntensityWithHeader renders an intensity grid with a descriptive header.
 func RenderIntensityWithHeader(g grid.IntensityGrid, startDate time.Time, title string, totalContribs int) string {
 	var sb strings.Builder
-	sb.WriteString(fmt.Sprintf("\n  %s\n\n", title))
+	fmt.Fprintf(&sb, "\n  %s\n\n", title)
 	if totalContribs > 0 {
-		sb.WriteString(fmt.Sprintf("  %d contributions\n\n", totalContribs))
+		fmt.Fprintf(&sb, "  %d contributions\n\n", totalContribs)
 	}
 	sb.WriteString(RenderIntensity(g, startDate))
 	sb.WriteString("\n")
@@ -175,7 +175,7 @@ func RenderMessagePreview(g grid.Grid, startDate time.Time, message string) stri
 		message, startDate.Format("Jan 2, 2006"), endDate.Format("Jan 2, 2006"))
 
 	var sb strings.Builder
-	sb.WriteString(fmt.Sprintf("\n  %s\n\n", title))
+	fmt.Fprintf(&sb, "\n  %s\n\n", title)
 	sb.WriteString(RenderIntensity(ig, startDate))
 	sb.WriteString("\n")
 	return sb.String()
@@ -199,7 +199,7 @@ func OverlayMessageOnGrid(base grid.IntensityGrid, message grid.Grid) grid.Inten
 // RenderOverlayPreview shows a side-by-side or stacked before/after comparison.
 func RenderOverlayPreview(before, after grid.IntensityGrid, startDate time.Time, message string, conflicts int) string {
 	var sb strings.Builder
-	sb.WriteString(fmt.Sprintf("\n  Message: %q\n\n", message))
+	fmt.Fprintf(&sb, "\n  Message: %q\n\n", message)
 
 	sb.WriteString("  Current activity:\n")
 	sb.WriteString(RenderIntensity(before, startDate))
@@ -208,7 +208,7 @@ func RenderOverlayPreview(before, after grid.IntensityGrid, startDate time.Time,
 	sb.WriteString(RenderIntensity(after, startDate))
 
 	if conflicts > 0 {
-		sb.WriteString(fmt.Sprintf("\n  Note: %d message pixels overlap with existing activity\n", conflicts))
+		fmt.Fprintf(&sb, "\n  Note: %d message pixels overlap with existing activity\n", conflicts)
 	}
 	sb.WriteString("\n")
 	return sb.String()

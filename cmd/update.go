@@ -53,7 +53,7 @@ func runUpdate(cmd *cobra.Command, args []string) error {
 	}
 
 	// Temporarily disable --push so RunGenerate only generates commits
-	cmd.Flags().Set("push", "false")
+	_ = cmd.Flags().Set("push", "false")
 	fmt.Println("Regenerating with new message...")
 	if err := RunGenerate(cmd, args); err != nil {
 		return err

@@ -36,18 +36,19 @@ Run with no arguments to start the interactive TUI mode.`,
 			return nil
 		}
 
-		// Set flags from TUI config so RunGenerate picks them up
-		cmd.Flags().Set("name", config.AuthorName)
-		cmd.Flags().Set("email", config.AuthorEmail)
-		cmd.Flags().Set("year", fmt.Sprintf("%d", config.Year))
-		cmd.Flags().Set("align", config.Align)
-		cmd.Flags().Set("padding", fmt.Sprintf("%d", config.Padding))
-		cmd.Flags().Set("overflow", config.Overflow)
-		cmd.Flags().Set("output", config.Output)
-		cmd.Flags().Set("contrast", config.Contrast)
-		cmd.Flags().Set("preview", "false") // already previewed in TUI
+		// Set flags from TUI config so RunGenerate picks them up.
+		// These flags are defined by us, so Set cannot fail.
+		_ = cmd.Flags().Set("name", config.AuthorName)
+		_ = cmd.Flags().Set("email", config.AuthorEmail)
+		_ = cmd.Flags().Set("year", fmt.Sprintf("%d", config.Year))
+		_ = cmd.Flags().Set("align", config.Align)
+		_ = cmd.Flags().Set("padding", fmt.Sprintf("%d", config.Padding))
+		_ = cmd.Flags().Set("overflow", config.Overflow)
+		_ = cmd.Flags().Set("output", config.Output)
+		_ = cmd.Flags().Set("contrast", config.Contrast)
+		_ = cmd.Flags().Set("preview", "false") // already previewed in TUI
 		if config.Username != "" {
-			cmd.Flags().Set("username", config.Username)
+			_ = cmd.Flags().Set("username", config.Username)
 		}
 
 		fmt.Fprintf(os.Stderr, "\nGenerating commits...\n")
