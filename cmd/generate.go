@@ -72,28 +72,58 @@ func RunGenerate(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("rendering message: %w", err)
 	}
 
-	// Show preview
-	if showPreview {
-		fmt.Print(preview.RenderASCIIWithHeader(g, message, year))
+	// Fetch user's existing activity if username provided
+	var fetchedData []byte
+	if username != "" {
+		fmt.Printf("Fetching contribution data for %s...\n", username)
+		data, fetchErr := github.FetchContributions(username, year)
+		if fetchErr != nil {
+			fmt.Fprintf(os.Stderr, "Warning: could not fetch contributions: %v\n", fetchErr)
+		} else {
+			fetchedData = data
+		}
 	}
 
-	// Auto-calibrate if username provided
+	// Show preview (with overlay if we have user data)
+	if showPreview {
+		if fetchedData != nil {
+			levels := github.ParseContributionLevels(fetchedData)
+			yearStart := grid.YearStartDate(year)
+			var base grid.IntensityGrid
+			for col := 0; col < grid.GridColumns(); col++ {
+				for row := 0; row < grid.GridRows(); row++ {
+					date := grid.CellToDate(yearStart, col, row)
+					dateStr := date.Format("2006-01-02")
+					if level, ok := levels[dateStr]; ok {
+						base[row][col] = level
+					}
+				}
+			}
+			after := preview.OverlayMessageOnGrid(base, g)
+			conflicts := 0
+			for row := 0; row < grid.GridRows(); row++ {
+				for col := 0; col < grid.GridColumns(); col++ {
+					if g[row][col] && base[row][col] > 0 {
+						conflicts++
+					}
+				}
+			}
+			fmt.Print(preview.RenderOverlayPreview(base, after, yearStart, message, conflicts))
+		} else {
+			fmt.Print(preview.RenderASCIIWithHeader(g, message, year))
+		}
+	}
+
+	// Auto-calibrate commit intensity
 	if commitsPerDay == 0 {
-		if username != "" {
-			fmt.Printf("Fetching contribution data for %s...\n", username)
-			data, fetchErr := github.FetchContributions(username, year)
-			if fetchErr != nil {
-				fmt.Fprintf(os.Stderr, "Warning: could not fetch contributions: %v\nFalling back to default intensity.\n", fetchErr)
+		if fetchedData != nil {
+			contributions, parseErr := github.ParseContributionData(fetchedData)
+			if parseErr != nil {
+				fmt.Fprintf(os.Stderr, "Warning: could not parse contributions: %v\n", parseErr)
 				commitsPerDay = github.CalibrateCommitsPerDay(nil, contrastStr)
 			} else {
-				contributions, parseErr := github.ParseContributionData(data)
-				if parseErr != nil {
-					fmt.Fprintf(os.Stderr, "Warning: could not parse contributions: %v\n", parseErr)
-					commitsPerDay = github.CalibrateCommitsPerDay(nil, contrastStr)
-				} else {
-					commitsPerDay = github.CalibrateCommitsPerDay(contributions, contrastStr)
-					fmt.Printf("Auto-calibrated: %d commits per active day (contrast: %s)\n", commitsPerDay, contrastStr)
-				}
+				commitsPerDay = github.CalibrateCommitsPerDay(contributions, contrastStr)
+				fmt.Printf("Auto-calibrated: %d commits per active day (contrast: %s)\n", commitsPerDay, contrastStr)
 			}
 		} else {
 			commitsPerDay = github.CalibrateCommitsPerDay(nil, contrastStr)

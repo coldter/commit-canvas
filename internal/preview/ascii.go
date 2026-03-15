@@ -109,3 +109,36 @@ func RenderIntensityWithHeader(g grid.IntensityGrid, startDate time.Time, title 
 	sb.WriteString("\n")
 	return sb.String()
 }
+
+// OverlayMessageOnGrid combines an existing IntensityGrid (user's activity) with
+// a message Grid (the text to write). Message pixels are set to max intensity (4).
+// Returns the combined grid showing what the profile will look like after commits.
+func OverlayMessageOnGrid(base grid.IntensityGrid, message grid.Grid) grid.IntensityGrid {
+	result := base
+	for row := 0; row < grid.GridRows(); row++ {
+		for col := 0; col < grid.GridColumns(); col++ {
+			if message[row][col] {
+				result[row][col] = 4
+			}
+		}
+	}
+	return result
+}
+
+// RenderOverlayPreview shows a side-by-side or stacked before/after comparison.
+func RenderOverlayPreview(before, after grid.IntensityGrid, startDate time.Time, message string, conflicts int) string {
+	var sb strings.Builder
+	sb.WriteString(fmt.Sprintf("\n  Message: %q\n\n", message))
+
+	sb.WriteString("  Current activity:\n")
+	sb.WriteString(RenderIntensity(before, startDate))
+
+	sb.WriteString("\n  After adding message:\n")
+	sb.WriteString(RenderIntensity(after, startDate))
+
+	if conflicts > 0 {
+		sb.WriteString(fmt.Sprintf("\n  Note: %d message pixels overlap with existing activity\n", conflicts))
+	}
+	sb.WriteString("\n")
+	return sb.String()
+}
