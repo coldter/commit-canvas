@@ -261,9 +261,19 @@ func (m model) View() string {
 
 	switch m.step {
 	case stepMessage:
+		maxChars := grid.MaxCharsPerYear(m.padding)
 		sb.WriteString(labelStyle.Render("  Step 1/6 — Enter your message") + "\n")
-		sb.WriteString(labelStyle.Render("  Characters: A-Z, 0-9, space, dash, dot, exclamation") + "\n\n")
-		sb.WriteString(activeStyle.Render(fmt.Sprintf("  > %s", m.message)) + "█\n")
+		sb.WriteString(dimStyle.Render(fmt.Sprintf("  A-Z 0-9 space - . !  (max %d characters)", maxChars)) + "\n\n")
+		sb.WriteString(activeStyle.Render(fmt.Sprintf("  > %s", m.message)) + "█")
+		charCount := len([]rune(strings.ToUpper(m.message)))
+		if charCount > 0 {
+			color := dimStyle
+			if charCount > maxChars {
+				color = errorStyle
+			}
+			sb.WriteString(color.Render(fmt.Sprintf("  %d/%d", charCount, maxChars)))
+		}
+		sb.WriteString("\n")
 		if m.err != nil {
 			sb.WriteString(errorStyle.Render(fmt.Sprintf("  %v", m.err)) + "\n")
 		}
