@@ -1,0 +1,65 @@
+// cmd/update.go
+package cmd
+
+import (
+	"fmt"
+	"os"
+
+	"github.com/spf13/cobra"
+	gitpkg "github.com/user/github-activity/internal/git"
+)
+
+var updateCmd = &cobra.Command{
+	Use:   "update [message]",
+	Short: "Update the message in an existing github-activity repo",
+	Args:  cobra.ExactArgs(1),
+	RunE:  runUpdate,
+}
+
+func init() {
+	rootCmd.AddCommand(updateCmd)
+}
+
+func runUpdate(cmd *cobra.Command, args []string) error {
+	output, _ := cmd.Flags().GetString("output")
+	force, _ := cmd.Flags().GetBool("force")
+
+	if !gitpkg.HasState(output) {
+		return fmt.Errorf("no github-activity repo found at %q; use 'generate' first", output)
+	}
+
+	oldState, err := gitpkg.LoadState(output)
+	if err != nil {
+		return fmt.Errorf("reading state: %w", err)
+	}
+	fmt.Printf("Current message: %q (year %d)\n", oldState.Message, oldState.Year)
+
+	if err := os.RemoveAll(output); err != nil {
+		return fmt.Errorf("removing old repo: %w", err)
+	}
+
+	fmt.Println("Regenerating with new message...")
+	if err := RunGenerate(cmd, args); err != nil {
+		return err
+	}
+
+	push, _ := cmd.Flags().GetBool("push")
+	remote, _ := cmd.Flags().GetString("remote")
+	if push && force {
+		if remote == "" {
+			return fmt.Errorf("--remote is required when using --push")
+		}
+		fmt.Printf("Force-pushing to %s...\n", remote)
+		if err := gitpkg.AddRemote(output, remote); err != nil {
+			return fmt.Errorf("adding remote: %w", err)
+		}
+		if err := gitpkg.Push(output, true); err != nil {
+			return fmt.Errorf("force-pushing: %w", err)
+		}
+		fmt.Println("Force-pushed successfully!")
+	} else if push && !force {
+		return fmt.Errorf("--force is required to push an update (this will overwrite the remote)")
+	}
+
+	return nil
+}
