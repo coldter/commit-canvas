@@ -13,7 +13,7 @@ func TestYearStartDate(t *testing.T) {
 	}{
 		{2025, time.Date(2024, 12, 29, 0, 0, 0, 0, time.UTC)}, // Jan 1 2025 = Wednesday
 		{2023, time.Date(2023, 1, 1, 0, 0, 0, 0, time.UTC)},   // Jan 1 2023 = Sunday
-		{2024, time.Date(2023, 12, 31, 0, 0, 0, 0, time.UTC)},  // Jan 1 2024 = Monday
+		{2024, time.Date(2023, 12, 31, 0, 0, 0, 0, time.UTC)}, // Jan 1 2024 = Monday
 	}
 	for _, tt := range tests {
 		t.Run(string(rune('0'+tt.year%10)), func(t *testing.T) {
